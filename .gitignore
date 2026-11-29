@@ -78,3 +78,5 @@ apps/mobile/android/app/.cxx/
 !**/.env.*.example
 # React Native's public debug signing key (same for every RN project, not a secret)
 !apps/mobile/android/app/debug.keystore
+tmp/
+tsc-output.txt

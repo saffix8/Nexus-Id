@@ -12,7 +12,7 @@
 | Backend    | `http://localhost:4000`                        |
 | Web portal | `http://localhost:3000`                        |
 | Postgres   | Docker container `nexusid-postgres`, port 5432 |
-| DB name    | `nexusid`                                      |
+| DB name    | `nexusid_db`                                    |
 
 ---
 

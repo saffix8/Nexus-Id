@@ -1,3 +1,28 @@
+# ▶ P3 wallet management — FR-008, FR-009, FR-014 (2026-11-30) — not committed yet
+
+- **Bug fixed (BR-010/BR-011):** the phone sent CNIC, phone, degree and AU portal values to the backend, which
+  forwarded them to the issuers. Now `apps/mobile/src/services/issuer.service.ts` calls each issuer directly (IF-001,
+  `ISSUER_URLS` in `config.ts`: `NADRA_ISSUER_URL` / `HEC_ISSUER_URL` / `AU_ISSUER_URL` or `ISSUER_HOST`, default
+  `http://10.0.2.2:400x`). The backend learns only credential ID, issuer, category and expiry via the new **API-014**
+  `POST /api/v1/credential-records` (strict body: extra fields → 422). LinkedIn stays relayed (OAuth, no typed values).
+- **FR-008:** encrypted `profile_attributes` rows in `storage.service.ts` (same Keystore-held AES-GCM key); values shown
+  only after biometric/PIN (`walletManager.viewProfile`). Profile → "Your details" → `ProfileDetailsScreen`.
+- **FR-009:** `lib/wallet-management.ts` `updateProfile` — inline validation; a change to a field a credential was issued
+  from calls the P2 `invalidateCredential` (API-016) before saving; if that fails nothing is saved.
+- **FR-014:** `reissue` — invalidated credentials only, issuer of the same category (BR-013), stored attributes, same device
+  key (checked against `cnf.jwk`), stored encrypted, API-014 registered. Rejection shows the issuer's reason; the old
+  credential stays revoked. Credential detail → "Request new credential" for a revoked credential.
+- **Tests:** `services/backend/src/__tests__/wallet-management.test.ts` runs the real mobile modules against the backend
+  over HTTP (recorded) and simulated issuers: FT-013, FT-014, FT-019, BRT-032, BRT-033, BRT-034, IT-010, API-014.
+  RN native modules stubbed in `services/backend/test-stubs/`. Backend suite: 148/148.
+- **Web (same rule):** `apps/web/lib/issuers.ts` — the browser wallet calls NADRA/HEC/AU directly with its own
+  key (`NEXT_PUBLIC_{NADRA,HEC,AU}_ISSUER_URL`, default `http://localhost:400x`; all three already allow the web
+  origin) and registers via API-014 (new `/api/v1/credential-records` proxy). The backend's NADRA/HEC/AU relay
+  routes are **removed** (404); only LinkedIn's OAuth relay remains. `GET /credentials` now returns `credentialJti`
+  and the web Requests page matches revoked status on it.
+- **Not yet done:** tap-through on the emulator and in the browser. Note: the stack currently running on
+  :3000/:4000/:400x is the `~/Documents/nexusid-eval` checkout, not this repo.
+
 # ▶ UI polish pass (2026-11-26) — committed
 
 Web + mobile visual pass for the first evaluation. Design rules recorded in `docs/DESIGN.md` §12.
@@ -82,7 +107,7 @@ extension, mobile and sd-jwt. Nothing below was run on a phone.
 | ------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Account recovery               | FR-037, API-011 `/reverify` (all 4 issuers), API-028, API-029, BR-007, BR-024 | No route in the backend or any issuer                                                                                                                  |
 | Issuer revocation              | FR-017, API-041 `POST /revocations`, ALG-008                                  | Not built. Only the holder's own `POST /credentials/:id/revoke` exists                                                                                 |
-| Credential records             | API-014, API-015 (ALG-004), API-016 (FR-013)                                  | Not built. Credentials live under `GET/POST /credentials`                                                                                              |
+| Credential records             | API-014, API-015 (ALG-004), API-016 (FR-013)                                  | Built (P2: API-015/016, P3: API-014). Credentials live under `GET/POST /credentials`                                                                                              |
 | Device challenge               | API-021 `POST /users/challenge`                                               | Not built (`users/login` exists)                                                                                                                       |
 | Device key revocation registry | BR-007, NFR-013                                                               | No model in `schema.prisma`; only credential revocation is checked                                                                                     |
 | ALG-005 expiry cron            | FR-024                                                                        | No timer. Sessions expire lazily when read (`expireIfDue`). Outcome is the same                                                                        |

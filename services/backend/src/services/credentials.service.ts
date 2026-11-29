@@ -23,9 +23,6 @@ export class CredentialsError extends Error {
 // Issuer base URLs — each issuer is its own microservice (see CLAUDE.md map)
 // ---------------------------------------------------------------------------
 
-const NADRA_URL = process.env.NADRA_ISSUER_URL ?? "http://localhost:4001";
-const HEC_URL = process.env.HEC_ISSUER_URL ?? "http://localhost:4002";
-const AU_URL = process.env.AU_ISSUER_URL ?? "http://localhost:4003";
 const LINKEDIN_URL = process.env.LINKEDIN_ISSUER_URL ?? "http://localhost:4004";
 
 // Human-readable issuer names for display — the SDJWTCredential's `issuer`
@@ -37,6 +34,15 @@ const ISSUER_DISPLAY_NAMES: Record<string, string> = {
   "linkedin.com": "LinkedIn",
 };
 
+// Attribute category each registered issuer signs (BR-010). API-014 refuses a
+// record whose category differs from its issuer's.
+export const ISSUER_CATEGORY: Record<string, string> = {
+  "nadra.gov.pk": "identity",
+  "hec.gov.pk": "education",
+  "au.edu.pk": "enrollment",
+  "linkedin.com": "employment",
+};
+
 // ---------------------------------------------------------------------------
 // DTO returned to the frontend by listCredentials
 // ---------------------------------------------------------------------------
@@ -46,6 +52,8 @@ export interface CredentialListItem {
   /** The issuer's credential id (SDJWTCredential.id) — lets a client-side
    *  wallet match its stored SD-JWT to this row's revocation status. */
   issuerCredentialId: string;
+  /** Signed `jti` — the ID API-014/015/016 and every proof use. */
+  credentialJti: string | null;
   issuerDid: string;
   issuerName: string;
   credentialType: string;
@@ -87,70 +95,8 @@ const pendingLinkedin = new Map<string, PendingLinkedinEntry>();
 class CredentialsService {
   // ── Issuer proxies ──────────────────────────────────────────────────────
 
-  async proxyNadraVerify(body: unknown): Promise<unknown> {
-    return this.forward(
-      "post",
-      `${NADRA_URL}/api/v1/credentials/nadra/verify`,
-      body,
-    );
-  }
-
-  async proxyNadraVerifyOtp(
-    body: { session_id: string; otp: string },
-    userId: string,
-  ): Promise<unknown> {
-    const user_public_key = await this.requirePublicKey(userId);
-    const data = await this.forward<{
-      success: boolean;
-      data?: { credential: SDJWTCredential };
-    }>("post", `${NADRA_URL}/api/v1/credentials/nadra/verify-otp`, {
-      ...body,
-      user_public_key,
-    });
-
-    if (data.success && data.data?.credential) {
-      await this.recordCredential(userId, data.data.credential);
-    }
-    return data;
-  }
-
-  async proxyHecVerify(
-    body: { degree_number: string; university: string; student_name: string },
-    userId: string,
-  ): Promise<unknown> {
-    const user_public_key = await this.requirePublicKey(userId);
-    const data = await this.forward<{
-      success: boolean;
-      data?: { credential: SDJWTCredential };
-    }>("post", `${HEC_URL}/api/v1/credentials/hec/verify`, {
-      ...body,
-      user_public_key,
-    });
-
-    if (data.success && data.data?.credential) {
-      await this.recordCredential(userId, data.data.credential);
-    }
-    return data;
-  }
-
-  async proxyAuScrape(
-    body: { username: string; password: string; otp?: string },
-    userId: string,
-  ): Promise<unknown> {
-    const user_public_key = await this.requirePublicKey(userId);
-    const data = await this.forward<{
-      success: boolean;
-      data?: { credential: SDJWTCredential };
-    }>("post", `${AU_URL}/api/v1/credentials/au/scrape`, {
-      ...body,
-      user_public_key,
-    });
-
-    if (data.success && data.data?.credential) {
-      await this.recordCredential(userId, data.data.credential);
-    }
-    return data;
-  }
+  // NADRA / HEC / AU are not proxied: clients call those issuers directly
+  // (IF-001) so attribute values never pass through this server (BR-011).
 
   async proxyLinkedinAuthUrl(userId: string): Promise<unknown> {
     const data = await this.forward<{
@@ -261,6 +207,73 @@ class CredentialsService {
     return { status: "pending" };
   }
 
+  // ── API-014: credential metadata from the wallet (FR-007 AC4) ──────────
+  // The wallet obtained the credential from the issuer directly (IF-001), so
+  // the backend learns only the credential ID, issuer, category and expiry —
+  // never an attribute or claim value (BR-011, BR-015).
+
+  async registerCredentialRecord(
+    userId: string,
+    meta: {
+      credential_id: string;
+      issuer_id: string;
+      category: string;
+      expires_at: string;
+    },
+  ): Promise<{ registered_at: string }> {
+    const issuer = await prisma.issuerRegistry.findUnique({
+      where: { issuerId: meta.issuer_id },
+      select: { name: true, active: true },
+    });
+    if (!issuer || !issuer.active) {
+      throw new CredentialsError(
+        "Issuer is not registered",
+        "UNKNOWN_ISSUER",
+        422,
+      );
+    }
+    if (ISSUER_CATEGORY[meta.issuer_id] !== meta.category) {
+      throw new CredentialsError(
+        "category differs from the issuer category",
+        "CATEGORY_MISMATCH",
+        422,
+      );
+    }
+
+    const existing = await prisma.credential.findFirst({
+      where: {
+        OR: [
+          { credentialJti: meta.credential_id },
+          { issuerCredentialId: meta.credential_id },
+        ],
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new CredentialsError(
+        "Credential already registered",
+        "ALREADY_REGISTERED",
+        409,
+      );
+    }
+
+    const row = await prisma.credential.create({
+      data: {
+        userId,
+        issuerCredentialId: meta.credential_id,
+        credentialJti: meta.credential_id,
+        issuerDid: meta.issuer_id,
+        issuerName: issuer.name,
+        credentialType: meta.category,
+        metadata: {},
+        issuedAt: new Date(),
+        expiresAt: new Date(meta.expires_at),
+      },
+      select: { createdAt: true },
+    });
+    return { registered_at: row.createdAt.toISOString() };
+  }
+
   // ── Listing ─────────────────────────────────────────────────────────────
 
   async listCredentials(userId: string): Promise<CredentialListItem[]> {
@@ -274,6 +287,7 @@ class CredentialsService {
     return rows.map((row) => ({
       id: row.id,
       issuerCredentialId: row.issuerCredentialId,
+      credentialJti: row.credentialJti,
       issuerDid: row.issuerDid,
       issuerName: row.issuerName,
       credentialType: row.credentialType,

@@ -1,11 +1,16 @@
-// SCR-006 Profile (simplified for the demo): account, device key, paired browsers, sign out.
+// SCR-006 Profile: account, your details (FR-008 national identity upload, FR-009 edit),
+// device key, paired browsers, sign out.
 // Grouped settings list — one row per action, not a stack of big buttons.
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChevronRight, Fingerprint, KeyRound, Lock, LogOut, ScanLine, ShieldCheck, type LucideIcon } from 'lucide-react-native';
 import { API_BASE_URL } from '../config';
+import { categoryMeta } from '../lib/category';
+import { PROFILE_SCHEMA } from '../lib/wallet-management';
+import type { AttributeCategory } from '../services/issuer.service';
+import { walletManager } from '../services/wallet-manager';
 import { truncateId } from '../lib/format';
 import { PRIVACY_LINE } from '../lib/copy';
 import type { RootStackParamList } from '../navigation/types';
@@ -24,6 +29,18 @@ export function ProfileScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { email, userId, publicKey, logout } = useAuthStore();
   const [confirm, setConfirm] = useState(false);
+  // Which fields hold a value — names only; values need authentication (FR-008 AC4).
+  const [stored, setStored] = useState<Record<string, string[]>>({});
+  useFocusEffect(
+    useCallback(() => {
+      walletManager.storedFields().then(setStored, () => setStored({}));
+    }, []),
+  );
+  const detailRows: { category: AttributeCategory; title: string }[] = [
+    { category: 'identity', title: 'National identity' },
+    { category: 'education', title: 'Education' },
+    { category: 'enrollment', title: 'Enrollment' },
+  ];
 
   return (
     <Screen eyebrow="Profile" title="Account" noBottomInset>
@@ -39,6 +56,23 @@ export function ProfileScreen() {
             {userId ? <Text variant="mono" numberOfLines={1}>{truncateId(userId, 8, 4)}</Text> : null}
           </View>
         </View>
+
+        <Group title="Your details">
+          {detailRows.map(({ category, title }) => {
+            const m = categoryMeta(category);
+            const n = stored[category]?.length ?? 0;
+            const total = PROFILE_SCHEMA[category].length;
+            return (
+              <Row
+                key={category}
+                Icon={m.Icon}
+                title={title}
+                body={n ? `${n} of ${total} saved · encrypted on this phone` : `Not added · sent only to ${m.issuerName}`}
+                onPress={() => nav.navigate('ProfileDetails', { category })}
+              />
+            );
+          })}
+        </Group>
 
         <Group title="Security">
           <Row Icon={KeyRound} title="Device key" body="RSA-2048 in the Android Keystore. Never leaves this phone." badge={<StatusBadge status={publicKey ? 'valid' : 'not-paired'} compact />} />

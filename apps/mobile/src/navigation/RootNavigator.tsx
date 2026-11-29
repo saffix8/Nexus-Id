@@ -19,6 +19,7 @@ import { HistoryScreen } from '../screens/HistoryScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { CredentialDetailScreen } from '../screens/CredentialDetailScreen';
 import { AddCredentialScreen } from '../screens/AddCredentialScreen';
+import { ProfileDetailsScreen } from '../screens/ProfileDetailsScreen';
 import { ScanScreen } from '../screens/ScanScreen';
 import { RequestScreen } from '../screens/RequestScreen';
 import { ProofScreen } from '../screens/ProofScreen';
@@ -182,6 +183,7 @@ export function RootNavigator() {
             component={CredentialDetailScreen}
           />
           <Stack.Screen name="AddCredential" component={AddCredentialScreen} />
+          <Stack.Screen name="ProfileDetails" component={ProfileDetailsScreen} />
           <Stack.Screen
             name="Scan"
             component={ScanScreen}

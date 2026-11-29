@@ -396,51 +396,37 @@ class ApiService {
     });
   }
 
-  async nadraVerify(
-    cnic: string,
-    phone: string,
-  ): Promise<{ session_id: string }> {
-    return this.requestLoose({
-      method: 'POST',
-      url: '/credentials/nadra/verify',
-      data: { cnic, phone },
-    });
+  /**
+   * API-014 (FR-007 AC4): register a stored credential's metadata — its ID,
+   * issuer, category and expiry. No attribute or claim value is sent (BR-011).
+   * Already registered (409) counts as done.
+   */
+  async registerCredentialRecord(meta: {
+    credential_id: string;
+    issuer_id: string;
+    category: string;
+    expires_at: string;
+  }): Promise<void> {
+    try {
+      await this.request<unknown>({
+        method: 'POST',
+        url: '/credential-records',
+        data: {
+          credential_id: meta.credential_id,
+          issuer_id: meta.issuer_id,
+          category: meta.category,
+          expires_at: meta.expires_at,
+        },
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.statusCode === 409) return;
+      throw err;
+    }
   }
 
-  async nadraVerifyOtp(
-    sessionId: string,
-    otp: string,
-  ): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({
-      method: 'POST',
-      url: '/credentials/nadra/verify-otp',
-      data: { session_id: sessionId, otp },
-    });
-  }
-
-  async hecVerify(body: {
-    degree_number: string;
-    university: string;
-    student_name: string;
-  }): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({
-      method: 'POST',
-      url: '/credentials/hec/verify',
-      data: body,
-    });
-  }
-
-  async auScrape(body: {
-    username: string;
-    password: string;
-  }): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({
-      method: 'POST',
-      url: '/credentials/au/scrape',
-      data: body,
-      timeout: 60_000,
-    });
-  }
+  // Attribute issuance (API-003 … API-006) is not here: it goes from the phone
+  // to the issuer directly (issuer.service.ts, IF-001, BR-010/BR-011).
+  // LinkedIn stays relayed: OAuth, no attribute values are entered.
 
   async linkedinAuthUrl(): Promise<{ auth_url: string }> {
     return this.requestLoose({

@@ -1,7 +1,9 @@
 // SCR-004 Add credential + SCR-005 attribute entry (FR-006, FR-007).
 // State machine: pick source → form (→ OTP for NADRA) → processing → success | error.
-// Requests go to the issuer for the chosen category (BR-010); the issued
-// SD-JWT is stored only on this phone.
+// Requests go from this phone straight to the issuer for the chosen category
+// over IF-001 (BR-010) — never through the backend (BR-011). The values typed
+// here are kept in the encrypted profile (FR-008); the issued SD-JWT is stored
+// only on this phone and the backend gets its metadata via API-014.
 import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -22,6 +24,9 @@ import {
 } from 'lucide-react-native';
 import { predicateLabel, type CredentialType, type SDJWTCredential } from '@nexusid/types';
 import { apiService } from '../services/api.service';
+import { isAttributeCategory, issuerService } from '../services/issuer.service';
+import { walletManager } from '../services/wallet-manager';
+import { useAuthStore } from '../store/auth.store';
 import { CredentialCard } from '../components/CredentialCard';
 import { AnimatedCheck } from '../components/AnimatedCheck';
 import { CATEGORY_ORDER, categoryMeta, predicatesFor } from '../lib/category';
@@ -61,6 +66,13 @@ const SHORT_ISSUER: Record<CredentialType, string> = {
   enrollment: 'Air University',
   employment: 'LinkedIn',
 };
+/** Public half of the Keystore device key; the issuer binds the credential to it. */
+function devicePem(): string {
+  const pem = useAuthStore.getState().publicKey;
+  if (!pem) throw new Error('This device has no key yet. Sign in again.');
+  return pem;
+}
+
 const SOURCE_HINT: Record<CredentialType, string> = {
   identity: 'CNIC and mobile number, then a one-time code',
   education: 'Degree number and university',
@@ -93,7 +105,12 @@ export function AddCredentialScreen({ route, navigation }: Props) {
         throw new Error(
           `${SHORT_ISSUER[category]} did not return a credential.`,
         );
-      await addCredential(res.credential);
+      if (isAttributeCategory(category)) {
+        // Checks issuer + device-key binding, stores encrypted, registers API-014.
+        await walletManager.acceptIssued(category, res.credential);
+      } else {
+        await addCredential(res.credential); // LinkedIn: recorded by the backend's OAuth relay
+      }
       setStep({ id: 'success', credential: res.credential });
     } catch (err) {
       if (!cancelRef.current)
@@ -156,7 +173,8 @@ export function AddCredentialScreen({ route, navigation }: Props) {
                   message: 'Contacting NADRA…',
                 });
                 try {
-                  const { session_id } = await apiService.nadraVerify(
+                  await walletManager.updateProfile('identity', { cnic, phone });
+                  const { session_id } = await issuerService.nadraVerify(
                     cnic,
                     phone,
                   );
@@ -179,7 +197,7 @@ export function AddCredentialScreen({ route, navigation }: Props) {
               phone={step.phone}
               onSubmit={otp =>
                 finish('identity', () =>
-                  apiService.nadraVerifyOtp(step.sessionId, otp),
+                  issuerService.nadraVerifyOtp(step.sessionId, otp, devicePem()),
                 )
               }
             />
@@ -187,14 +205,21 @@ export function AddCredentialScreen({ route, navigation }: Props) {
           {step.id === 'form' && step.category === 'education' && (
             <HecForm
               onSubmit={body =>
-                finish('education', () => apiService.hecVerify(body))
+                finish('education', async () => {
+                  await walletManager.updateProfile('education', body);
+                  return issuerService.hecVerify(body, devicePem());
+                })
               }
             />
           )}
           {step.id === 'form' && step.category === 'enrollment' && (
             <AuForm
               onSubmit={body =>
-                finish('enrollment', () => apiService.auScrape(body))
+                finish('enrollment', async () => {
+                  // The password goes to Air University only and is not stored.
+                  await walletManager.updateProfile('enrollment', { username: body.username });
+                  return issuerService.auScrape(body, devicePem());
+                })
               }
             />
           )}

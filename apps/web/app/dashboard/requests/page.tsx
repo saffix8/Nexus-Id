@@ -5,6 +5,7 @@
 // On approval this browser builds the SD-JWT presentation + key-binding JWT locally (lib/webHolder.ts)
 // with the web keypair; only the requested predicate disclosure leaves the browser.
 
+import { credentialJti } from "@/lib/issuers";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,6 +63,7 @@ interface PendingRequest {
 
 interface ServerCredentialStatus {
   issuerCredentialId: string;
+  credentialJti: string | null;
   issuerName: string;
   status: "active" | "expired" | "revoked";
 }
@@ -111,9 +113,16 @@ function findCandidates(
   statuses: ServerCredentialStatus[],
   now: number,
 ): Candidate[] {
-  const statusById = new Map(statuses.map((s) => [s.issuerCredentialId, s]));
+  // Match on the signed jti (API-014 rows); fall back to the wallet id for older rows.
+  const statusById = new Map<string, ServerCredentialStatus>();
+  for (const s of statuses) {
+    statusById.set(s.issuerCredentialId, s);
+    if (s.credentialJti) statusById.set(s.credentialJti, s);
+  }
   return held.flatMap((credential) => {
-    const server = statusById.get(credential.id);
+    const server =
+      statusById.get(credentialJti(credential) ?? "") ??
+      statusById.get(credential.id);
     if (server && server.status !== "active") return [];
     if (new Date(credential.expires_at).getTime() < now) return [];
     const fields = new Set(disclosableFields(credential));

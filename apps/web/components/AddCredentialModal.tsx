@@ -3,6 +3,8 @@
 // Add credential — web stand-in for mobile SCR-004/005 (FR-006, FR-007; DESIGN.md §6.2).
 // State machine: device key → pick source → issuer form [→ NADRA OTP] → processing → success | error.
 // The issuer signs an SD-JWT bound to this browser's key; the browser keeps it encrypted (lib/webWallet.ts).
+// Attribute values go from this browser straight to the issuer (IF-001, lib/issuers.ts) and never to the
+// NexusID backend (BR-010, BR-011); the backend gets metadata only via API-014.
 // Success shows the credential card with predicate labels only, never raw attribute values (§5.1).
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -35,6 +37,7 @@ import { CredentialCard } from "@/components/nexus/CredentialCard";
 import { categoryMeta, predicatesFor } from "@/components/nexus/category";
 import { ensureWebKeypair } from "@/lib/webKeypair";
 import { saveWebCredential } from "@/lib/webWallet";
+import { issuerPost, registerCredentialRecord } from "@/lib/issuers";
 import { parseForm } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
@@ -265,12 +268,10 @@ function NadraFlow({ onProcessing, onSuccess, onError }: FlowProps) {
     const data = parseForm(nadraSchema, raw, form.setError);
     if (!data) return;
     try {
-      const res = await apiFetch<{ session_id: string }>(
-        `${API}/credentials/nadra/verify`,
-        {
-          method: "POST",
-          body: JSON.stringify({ cnic: data.cnic, phone: data.phone }),
-        },
+      const res = await issuerPost<{ session_id: string }>(
+        "identity",
+        "/verify",
+        { cnic: data.cnic, phone: data.phone },
       );
       setSessionId(res.session_id);
     } catch (e) {
@@ -283,11 +284,13 @@ function NadraFlow({ onProcessing, onSuccess, onError }: FlowProps) {
     if (!data || !sessionId) return;
     onProcessing();
     try {
-      const res = await apiFetch<{ credential: SDJWTCredential }>(
-        `${API}/credentials/nadra/verify-otp`,
+      const res = await issuerPost<{ credential: SDJWTCredential }>(
+        "identity",
+        "/verify-otp",
         {
-          method: "POST",
-          body: JSON.stringify({ session_id: sessionId, otp: data.otp }),
+          session_id: sessionId,
+          otp: data.otp,
+          user_public_key: await ensureWebKeypair(),
         },
       );
       onSuccess(res.credential);
@@ -386,12 +389,10 @@ function HECFlow({ onProcessing, onSuccess, onError }: FlowProps) {
     if (!data) return;
     onProcessing();
     try {
-      const res = await apiFetch<{ credential: SDJWTCredential }>(
-        `${API}/credentials/hec/verify`,
-        {
-          method: "POST",
-          body: JSON.stringify(data),
-        },
+      const res = await issuerPost<{ credential: SDJWTCredential }>(
+        "education",
+        "/verify",
+        { ...data, user_public_key: await ensureWebKeypair() },
       );
       onSuccess(res.credential);
     } catch (e) {
@@ -453,12 +454,10 @@ function AirUniversityFlow({ onProcessing, onSuccess, onError }: FlowProps) {
     if (!data) return;
     onProcessing();
     try {
-      const res = await apiFetch<{ credential: SDJWTCredential }>(
-        `${API}/credentials/au/scrape`,
-        {
-          method: "POST",
-          body: JSON.stringify(data),
-        },
+      const res = await issuerPost<{ credential: SDJWTCredential }>(
+        "enrollment",
+        "/scrape",
+        { ...data, user_public_key: await ensureWebKeypair() },
       );
       onSuccess(res.credential);
     } catch (e) {
@@ -711,6 +710,12 @@ export function AddCredentialModal({
         message: `The credential was issued but couldn't be stored in this browser: ${(err as Error).message}`,
       });
       return;
+    }
+    // API-014: ID, issuer, category, expiry. LinkedIn is already recorded by the backend's OAuth relay (409 → ok).
+    try {
+      await registerCredentialRecord(credential);
+    } catch (err) {
+      console.warn("[AddCredential] API-014 registration failed; credential kept in this browser", err);
     }
     onCredentialAdded();
     setStep({ id: "success", credential });

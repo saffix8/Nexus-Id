@@ -24,7 +24,10 @@
     "db:seed": "npm run seed --workspace=services/backend",
     "seed:demo": "npm run seed:demo --workspace=services/backend",
     "demo:reset": "npm run demo:reset --workspace=services/backend --",
-    "generate-issuer-keys": "npx ts-node scripts/generate-issuer-keys.ts"
+    "generate-issuer-keys": "npx ts-node scripts/generate-issuer-keys.ts",
+    "keys:generate": "cd services/backend && tsx --env-file=.env ../../scripts/generate-issuer-keys.ts && cd ../.. && node scripts/sync-issuer-env-keys.mjs",
+    "setup": "bash scripts/bootstrap.sh",
+    "doctor": "bash scripts/doctor.sh"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
@@ -38,7 +41,7 @@
     "typescript": "^5.3.3"
   },
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=20.0.0 <21",
     "npm": ">=10.0.0"
   },
   "dependencies": {

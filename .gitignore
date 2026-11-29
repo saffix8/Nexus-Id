@@ -2,7 +2,7 @@
 # Issuer private keys — NEVER COMMIT
 services/issuers/**/.keys/
 services/issuers/**/.issuer-private-key.pem
-node_modules
+node_modules/
 
 # Environment / secrets
 .env
@@ -24,6 +24,7 @@ nexusid-error-report.txt
 .next/
 .next-build/
 dist/
+build/
 *.tsbuildinfo
 
 # Backup/source editor artifacts
@@ -38,7 +39,7 @@ services/backend/tsc
 # Claude Code
 .claude/settings.local.json
 
-# Secrets (should already be here — double-checking)
+# Secrets
 .env*
 **/.env*
 **/*.pem
@@ -46,6 +47,13 @@ services/backend/tsc
 **/*.keystore
 **/keys/*.pem
 apps/mobile/android/app/*.keystore
+# Firebase: Android client config + Admin SDK service-account key
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+**/serviceAccountKey*.json
+**/service-account*.json
 
 # Python ML service
 services/ml/.venv/
@@ -63,3 +71,10 @@ apps/mobile/android/app/.cxx/
 
 # dev-start.sh logs and process-group ids
 .dev-logs/
+
+# Must stay LAST so they win over the .env* / *.keystore rules above
+!.env.example
+!**/.env.example
+!**/.env.*.example
+# React Native's public debug signing key (same for every RN project, not a secret)
+!apps/mobile/android/app/debug.keystore

@@ -4,7 +4,7 @@
  *
  * @format
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StatusBar } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,7 +12,10 @@ import { DarkTheme, NavigationContainer, type Theme } from '@react-navigation/na
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
 import { colors } from './src/styles/tokens';
-import { ToastHost } from './src/ui';
+import { toast, ToastHost } from './src/ui';
+import { startPush } from './src/services/notification.service';
+import { useAuthStore } from './src/store/auth.store';
+import { useCredentialsStore } from './src/store/credentials.store';
 
 const theme: Theme = {
   ...DarkTheme,
@@ -27,7 +30,33 @@ const theme: Theme = {
   },
 };
 
+/** FCM for the signed-in End User: token to the backend, revocations into the wallet. */
+function usePush(): void {
+  const userId = useAuthStore(s => (s.isAuthenticated ? s.userId : null));
+  useEffect(() => {
+    if (!userId) return;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void startPush({
+      saveToken: async token => {
+        const { apiService } = await import('./src/services/api.service');
+        await apiService.updatePushToken(userId, token);
+      },
+      applyRevocations: entries => useCredentialsStore.getState().applyRevocations(entries),
+      notify: message => toast(message),
+    }).then(fn => {
+      if (cancelled) fn();
+      else stop = fn;
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [userId]);
+}
+
 export default function App() {
+  usePush();
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>

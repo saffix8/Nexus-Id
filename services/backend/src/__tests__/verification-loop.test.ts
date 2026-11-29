@@ -806,7 +806,7 @@ describe("ALG-002 — remaining checks", () => {
     });
     const { sessionId, nonce } = await openRelayed();
     const res = await submit(sessionId, await proofFor(nonce)).expect(400);
-    expect(res.body.details.code).toBe("CREDENTIAL_REVOKED");
+    expect(res.body.details.code).toBe("REVOKED");
     await prisma.credential.deleteMany({ where: { credentialJti: jti } });
   });
 

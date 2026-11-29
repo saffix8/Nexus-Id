@@ -289,7 +289,10 @@ class ApiService {
       const body = response.data as Record<string, unknown> | null;
       if (body && typeof body === 'object' && 'success' in body) {
         if (body.success === false) {
-          throw new ApiError(String(body.error ?? 'Request failed.'), response.status);
+          throw new ApiError(
+            String(body.error ?? 'Request failed.'),
+            response.status,
+          );
         }
         if ('data' in body) return body.data as T;
       }
@@ -299,9 +302,15 @@ class ApiService {
       const axiosErr = err as AxiosError<{ error?: string; message?: string }>;
       if (axiosErr.response) {
         const data = axiosErr.response.data;
-        throw new ApiError(data?.error ?? data?.message ?? axiosErr.message, axiosErr.response.status);
+        throw new ApiError(
+          data?.error ?? data?.message ?? axiosErr.message,
+          axiosErr.response.status,
+        );
       }
-      throw new NetworkError('Unable to reach the server. Check your connection.', 'NO_CONNECTION');
+      throw new NetworkError(
+        'Unable to reach the server. Check your connection.',
+        'NO_CONNECTION',
+      );
     }
   }
 
@@ -318,60 +327,136 @@ class ApiService {
 
   /** Registers this device's Keystore public key (PEM) for the signed-in user. */
   async updateMyPublicKey(publicKeyPem: string): Promise<void> {
-    await this.request<null>({ method: 'PUT', url: '/users/me/public-key', data: { public_key: publicKeyPem } });
+    await this.request<null>({
+      method: 'PUT',
+      url: '/users/me/public-key',
+      data: { public_key: publicKeyPem },
+    });
   }
 
   /** Requests routed to this user that await approval (UC-004). */
   async getPendingRequests(): Promise<PendingRequestDTO[]> {
-    return this.request<PendingRequestDTO[]>({ method: 'GET', url: '/verification/pending' });
+    return this.request<PendingRequestDTO[]>({
+      method: 'GET',
+      url: '/verification/pending',
+    });
   }
 
   /** API-038 history, newest first. */
   async getHistory(page = 1, limit = 50): Promise<HistoryRecordDTO[]> {
-    return this.request<HistoryRecordDTO[]>({ method: 'GET', url: '/verification/history', params: { page, limit } });
+    return this.request<HistoryRecordDTO[]>({
+      method: 'GET',
+      url: '/verification/history',
+      params: { page, limit },
+    });
   }
 
   /** API-039 (FR-030): hide one entry from this user's history (SP log kept, BR-023). */
   async deleteHistoryEntry(requestId: string): Promise<void> {
-    await this.request<unknown>({ method: 'DELETE', url: `/verification/history/${encodeURIComponent(requestId)}` });
+    await this.request<unknown>({
+      method: 'DELETE',
+      url: `/verification/history/${encodeURIComponent(requestId)}`,
+    });
   }
 
   /** API-040 (FR-030): clear this user's history. */
   async clearHistory(): Promise<void> {
-    await this.request<unknown>({ method: 'DELETE', url: '/verification/history' });
+    await this.request<unknown>({
+      method: 'DELETE',
+      url: '/verification/history',
+    });
   }
 
   /** API-037 (FR-025): no valid credential carries the requested predicate. */
   async failVerification(requestId: string): Promise<void> {
-    await this.request<unknown>({ method: 'POST', url: `/verification/fail/${encodeURIComponent(requestId)}` });
+    await this.request<unknown>({
+      method: 'POST',
+      url: `/verification/fail/${encodeURIComponent(requestId)}`,
+    });
   }
 
-  async checkRevocation(credentialId: string): Promise<{ revoked?: boolean; status?: string }> {
-    return this.request({ method: 'GET', url: `/credentials/${encodeURIComponent(credentialId)}/revocation` });
+  /** API-015 (FR-018, ALG-004): the revoked credentials among these IDs (jti values, at most 100). */
+  async revocationStatus(
+    credentialIds: string[],
+  ): Promise<{ credential_id: string; revoked_at: string }[]> {
+    return this.request({
+      method: 'POST',
+      url: '/credential-records/revocation-status',
+      data: { credential_ids: credentialIds },
+    });
   }
 
-  async nadraVerify(cnic: string, phone: string): Promise<{ session_id: string }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/nadra/verify', data: { cnic, phone } });
+  /** API-016 (FR-013): the attribute behind this credential was updated, so invalidate it. */
+  async invalidateCredential(
+    credentialId: string,
+  ): Promise<{ revoked_at: string }> {
+    return this.request({
+      method: 'POST',
+      url: `/credential-records/${encodeURIComponent(credentialId)}/invalidate`,
+    });
   }
 
-  async nadraVerifyOtp(sessionId: string, otp: string): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/nadra/verify-otp', data: { session_id: sessionId, otp } });
+  async nadraVerify(
+    cnic: string,
+    phone: string,
+  ): Promise<{ session_id: string }> {
+    return this.requestLoose({
+      method: 'POST',
+      url: '/credentials/nadra/verify',
+      data: { cnic, phone },
+    });
   }
 
-  async hecVerify(body: { degree_number: string; university: string; student_name: string }): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/hec/verify', data: body });
+  async nadraVerifyOtp(
+    sessionId: string,
+    otp: string,
+  ): Promise<{ credential: SDJWTCredential }> {
+    return this.requestLoose({
+      method: 'POST',
+      url: '/credentials/nadra/verify-otp',
+      data: { session_id: sessionId, otp },
+    });
   }
 
-  async auScrape(body: { username: string; password: string }): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/au/scrape', data: body, timeout: 60_000 });
+  async hecVerify(body: {
+    degree_number: string;
+    university: string;
+    student_name: string;
+  }): Promise<{ credential: SDJWTCredential }> {
+    return this.requestLoose({
+      method: 'POST',
+      url: '/credentials/hec/verify',
+      data: body,
+    });
+  }
+
+  async auScrape(body: {
+    username: string;
+    password: string;
+  }): Promise<{ credential: SDJWTCredential }> {
+    return this.requestLoose({
+      method: 'POST',
+      url: '/credentials/au/scrape',
+      data: body,
+      timeout: 60_000,
+    });
   }
 
   async linkedinAuthUrl(): Promise<{ auth_url: string }> {
-    return this.requestLoose({ method: 'GET', url: '/credentials/linkedin/auth-url' });
+    return this.requestLoose({
+      method: 'GET',
+      url: '/credentials/linkedin/auth-url',
+    });
   }
 
-  async linkedinStatus(): Promise<{ status: string; credential?: SDJWTCredential }> {
-    return this.requestLoose({ method: 'GET', url: '/credentials/linkedin/status' });
+  async linkedinStatus(): Promise<{
+    status: string;
+    credential?: SDJWTCredential;
+  }> {
+    return this.requestLoose({
+      method: 'GET',
+      url: '/credentials/linkedin/status',
+    });
   }
 
   // ── Issuers ───────────────────────────────────────────────────────────────

@@ -19,6 +19,8 @@ import adminRouter from "./routes/admin.route.js";
 import qrChallengesRouter from "./routes/qr-challenges.route.js";
 import pairingsRouter from "./routes/pairings.route.js";
 import verifiersRouter from "./routes/verifiers.route.js";
+import revocationsRouter from "./routes/revocations.route.js";
+import credentialRecordsRouter from "./routes/credential-records.route.js";
 
 const PORT = Number(process.env.PORT) || 4000;
 const NODE_ENV = process.env.NODE_ENV || "development";
@@ -45,6 +47,10 @@ export function createApp() {
       credentials: true,
     }),
   );
+
+  // API-041 verifies a signature over the raw body, so it is mounted before
+  // the JSON parser and reads the bytes itself (IF-008).
+  app.use(`${API}/revocations`, revocationsRouter);
 
   // Body parsing
   app.use(express.json({ limit: "1mb" }));
@@ -74,6 +80,7 @@ export function createApp() {
   app.use(`${API}/qr-challenges`, qrChallengesRouter);
   app.use(`${API}/pairings`, pairingsRouter);
   app.use(`${API}/verifiers`, verifiersRouter);
+  app.use(`${API}/credential-records`, credentialRecordsRouter);
 
   // 404 handler
   app.use((_req, res) => {

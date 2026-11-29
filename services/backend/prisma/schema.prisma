@@ -171,6 +171,43 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+/// The revocation registry (ADR-006, FR-013, FR-017, FR-018, FR-037).
+/// Append-only: a database trigger refuses UPDATE, DELETE and TRUNCATE, so a
+/// revocation can never be reversed (BR-019, CST-009). A CHECK constraint ties
+/// the source to the subject type and issuer (CST-004). No claim values (BR-015).
+model RevocationEntry {
+  id          String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subjectType RevocationSubjectType @map("subject_type")
+  /// CREDENTIAL: the credential ID, i.e. the signed `jti` the issuer, the wallet
+  /// and every proof carry. DEVICE_KEY: SHA-256 hex of the device public key.
+  subjectId   String                @map("subject_id")
+  source      RevocationSource
+  /// issuer_registry.issuer_id of the requesting issuer. ISSUER_REQUEST only.
+  issuerId    String?               @map("issuer_id")
+  /// Server-defined reason code, never free text from a client.
+  reason      String
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([subjectType, subjectId])
+  @@index([createdAt(sort: Desc)])
+  @@map("revocation_entries")
+}
+
+enum RevocationSubjectType {
+  CREDENTIAL
+  DEVICE_KEY
+
+  @@map("revocation_subject_type")
+}
+
+enum RevocationSource {
+  ISSUER_REQUEST
+  ATTRIBUTE_UPDATE
+  ACCOUNT_RECOVERY
+
+  @@map("revocation_source")
+}
+
 model FraudFlag {
   id        String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   requestId String?              @map("request_id") @db.Uuid

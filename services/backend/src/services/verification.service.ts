@@ -10,6 +10,9 @@ import {
 import prisma from "../lib/prisma.js";
 import { notificationService } from "./notification.service.js";
 import { pairingService } from "./pairing.service.js";
+import { revocationService } from "./revocation.service.js";
+import type { webcrypto } from "crypto";
+type JsonWebKey = webcrypto.JsonWebKey;
 import {
   decodeSdJwtPayload,
   sdJwtCredentialId,
@@ -604,9 +607,10 @@ export class VerificationService {
 
   /**
    * ALG-002 VerifyProof. Check order: issuer registered → issuer authorised
-   * for the predicate → not revoked → signature, disclosures, KB-JWT (nonce,
-   * audience, proof age ≤ 60 s), holder binding, credential expiry → the
-   * disclosed claim is exactly the requested predicate and is true.
+   * for the predicate → signature, disclosures, KB-JWT (nonce, audience,
+   * proof age ≤ 60 s), holder binding, credential expiry → revocation
+   * registry (credential or device key) → the disclosed claim is exactly the
+   * requested predicate and is true.
    */
   private async runVerifyProof(
     request: SessionRow,
@@ -653,24 +657,7 @@ export class VerificationService {
       };
     }
 
-    // 4. Revocation (BR-006). Postgres is the source of truth.
-    const credentialJti = sdJwtCredentialId(proof.presentation.sd_jwt);
-    if (credentialJti) {
-      const record = await prisma.credential.findUnique({
-        where: { credentialJti },
-        select: { status: true },
-      });
-      if (record?.status === "revoked") {
-        return {
-          ok: false,
-          code: "CREDENTIAL_REVOKED",
-          message: "This credential has been revoked and cannot be used",
-          issuer: issuerId,
-        };
-      }
-    }
-
-    // 5. Device key of the End User the session was routed to.
+    // 4. Device key of the End User the session was routed to.
     const userRecord = await prisma.user.findUnique({
       where: { id: user_id },
       select: { publicKey: true },
@@ -684,7 +671,7 @@ export class VerificationService {
       };
     }
 
-    // 6. Cryptographic checks; the proof must disclose exactly the predicate.
+    // 5. Cryptographic checks; the proof must disclose exactly the predicate.
     const result = await verifyProof(proof, {
       issuerPublicKey: issuerRecord.publicKey,
       userPublicKey: userRecord.publicKey,
@@ -698,6 +685,39 @@ export class VerificationService {
         ok: false,
         code: classifyProofError(message),
         message,
+        issuer: issuerId,
+      };
+    }
+
+    // 6. Revocation registry (ALG-002 step 41, NFR-013, BR-006): the credential
+    //    jti, the device key that signed the KB-JWT, or the holder key the
+    //    credential is bound to (cnf.jwk). Effective as soon as an entry exists.
+    const credentialJti = sdJwtCredentialId(proof.presentation.sd_jwt);
+    const cnf = payload["cnf"];
+    const holderJwk =
+      cnf && typeof cnf === "object" && "jwk" in cnf
+        ? ((cnf as { jwk?: JsonWebKey }).jwk ?? null)
+        : null;
+    const inRegistry = await revocationService.isRevoked({
+      credentialId: credentialJti,
+      deviceKeys: [userRecord.publicKey, holderJwk],
+    });
+    // Rows revoked before the registry existed (legacy self-revoke route) stay refused.
+    const legacyRevoked =
+      !inRegistry && credentialJti
+        ? (
+            await prisma.credential.findUnique({
+              where: { credentialJti },
+              select: { status: true },
+            })
+          )?.status === "revoked"
+        : false;
+    if (inRegistry || legacyRevoked) {
+      return {
+        ok: false,
+        code: "REVOKED",
+        message:
+          "This credential or device key has been revoked and cannot be used",
         issuer: issuerId,
       };
     }
@@ -846,7 +866,11 @@ export class VerificationService {
     // Requests routed to this user via pairing (incl. expired ones).
     // Pending requests live on /pending.
     // Entries the user deleted (FR-030) are hidden here but kept for the SP log (BR-023).
-    const where = { userId: user_id, status: { not: "pending" }, userDeletedAt: null };
+    const where = {
+      userId: user_id,
+      status: { not: "pending" },
+      userDeletedAt: null,
+    };
 
     const [total, requests] = await Promise.all([
       prisma.verificationRequest.count({ where }),
@@ -886,9 +910,17 @@ export class VerificationService {
    * API-039 (FR-030): remove one entry from the End User's own history.
    * Soft delete — the Service Provider log and the audit log keep it (BR-023).
    */
-  async deleteHistoryEntry(user_id: string, request_id: string): Promise<{ deleted: number }> {
+  async deleteHistoryEntry(
+    user_id: string,
+    request_id: string,
+  ): Promise<{ deleted: number }> {
     const { count } = await prisma.verificationRequest.updateMany({
-      where: { id: request_id, userId: user_id, status: { not: "pending" }, userDeletedAt: null },
+      where: {
+        id: request_id,
+        userId: user_id,
+        status: { not: "pending" },
+        userDeletedAt: null,
+      },
       data: { userDeletedAt: new Date() },
     });
     if (count === 0) {
@@ -900,7 +932,11 @@ export class VerificationService {
   /** API-040 (FR-030): clear the End User's whole history (soft delete, BR-023). */
   async clearHistory(user_id: string): Promise<{ deleted: number }> {
     const { count } = await prisma.verificationRequest.updateMany({
-      where: { userId: user_id, status: { not: "pending" }, userDeletedAt: null },
+      where: {
+        userId: user_id,
+        status: { not: "pending" },
+        userDeletedAt: null,
+      },
       data: { userDeletedAt: new Date() },
     });
     return { deleted: count };

@@ -101,6 +101,33 @@ CREATE TABLE audit_logs (
 );
 
 -- =============================================================================
+-- REVOCATION ENTRIES
+-- The revocation registry (ADR-006, FR-013, FR-017, FR-018, FR-037).
+-- One row revokes one credential (by its signed jti) or one device key (by the
+-- SHA-256 hex of its public key). Append-only: a revocation is permanent
+-- (BR-019, CST-009). No claim values (BR-015).
+-- =============================================================================
+CREATE TYPE revocation_subject_type AS ENUM ('CREDENTIAL', 'DEVICE_KEY');
+CREATE TYPE revocation_source AS ENUM ('ISSUER_REQUEST', 'ATTRIBUTE_UPDATE', 'ACCOUNT_RECOVERY');
+
+CREATE TABLE revocation_entries (
+  id           UUID                    PRIMARY KEY DEFAULT gen_random_uuid(),
+  subject_type revocation_subject_type NOT NULL,
+  subject_id   TEXT                    NOT NULL,  -- credential jti, or SHA-256 hex of the device key
+  source       revocation_source       NOT NULL,
+  issuer_id    TEXT,                              -- issuer_registry.issuer_id; ISSUER_REQUEST only
+  reason       TEXT                    NOT NULL,  -- server-defined code, never client free text
+  created_at   TIMESTAMPTZ             NOT NULL DEFAULT NOW(),
+  UNIQUE (subject_type, subject_id),
+  -- CST-004: the source matches the subject, and only issuer requests carry an issuer
+  CONSTRAINT revocation_entries_source_subject_check CHECK (
+       (source = 'ISSUER_REQUEST'   AND subject_type = 'CREDENTIAL' AND issuer_id IS NOT NULL)
+    OR (source = 'ATTRIBUTE_UPDATE' AND subject_type = 'CREDENTIAL' AND issuer_id IS NULL)
+    OR (source = 'ACCOUNT_RECOVERY' AND subject_type = 'DEVICE_KEY' AND issuer_id IS NULL)
+  )
+);
+
+-- =============================================================================
 -- FRAUD FLAGS
 -- ML service risk assessments, queued for admin review.
 -- =============================================================================
@@ -182,3 +209,25 @@ CREATE TRIGGER users_set_updated_at
 CREATE TRIGGER issuer_registry_set_updated_at
   BEFORE UPDATE ON issuer_registry
   FOR EACH ROW EXECUTE FUNCTION trigger_set_updated_at();
+
+-- revocation_entries
+CREATE INDEX idx_revocation_created_at ON revocation_entries (created_at DESC);
+
+-- =============================================================================
+-- TRIGGER: revocation_entries is append-only (BR-019, CST-009)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION revocation_entries_append_only()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION 'revocation_entries is append-only (BR-019): % refused', TG_OP
+    USING ERRCODE = 'insufficient_privilege';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER revocation_entries_no_update_delete
+  BEFORE UPDATE OR DELETE ON revocation_entries
+  FOR EACH ROW EXECUTE FUNCTION revocation_entries_append_only();
+
+CREATE TRIGGER revocation_entries_no_truncate
+  BEFORE TRUNCATE ON revocation_entries
+  FOR EACH STATEMENT EXECUTE FUNCTION revocation_entries_append_only();

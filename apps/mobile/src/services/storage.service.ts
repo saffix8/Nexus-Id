@@ -34,6 +34,8 @@ const KEYCHAIN_SERVICE = 'com.nexusid.credential-store';
 const KEYCHAIN_ACCOUNT = 'aes-256-gcm-key';
 const INDEX_KEY = '@nexusid/credentials/index';
 const ITEM_PREFIX = '@nexusid/credentials/item/';
+/** Credential ID (jti) → revoked_at. Opaque IDs and times only, no claim values. */
+const REVOKED_KEY = '@nexusid/credentials/revoked';
 const FORMAT_VERSION = 1;
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
@@ -107,7 +109,10 @@ class StorageService {
       const key = base64urlDecodeBytes(existing.password);
       if (key.length === 32) return key;
     }
-    if (typeof (globalThis as { crypto?: { getRandomValues?: unknown } }).crypto?.getRandomValues !== 'function') {
+    if (
+      typeof (globalThis as { crypto?: { getRandomValues?: unknown } }).crypto
+        ?.getRandomValues !== 'function'
+    ) {
       // Never fall back to Math.random for key material.
       throw new StorageError(
         'No secure random number generator available (react-native-get-random-values not loaded).',
@@ -207,10 +212,36 @@ class StorageService {
     }
   }
 
+  /**
+   * FR-018 / ALG-004 — the revocations this wallet has learned, kept on the
+   * device so a credential still shows Revoked when the app opens offline.
+   */
+  async getRevocations(): Promise<Record<string, string>> {
+    try {
+      const raw = await AsyncStorage.getItem(REVOKED_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object'
+        ? (parsed as Record<string, string>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /** Merge only: a revocation is permanent, so nothing is ever removed (BR-019). */
+  async addRevocations(
+    entries: Record<string, string>,
+  ): Promise<Record<string, string>> {
+    const merged = { ...entries, ...(await this.getRevocations()) };
+    await AsyncStorage.setItem(REVOKED_KEY, JSON.stringify(merged));
+    return merged;
+  }
+
   /** Removes every credential and the key (sign-out of this device). */
   async clearAllData(): Promise<void> {
     const ids = await this.readIndex();
     await AsyncStorage.removeMany([
+      REVOKED_KEY,
       INDEX_KEY,
       ...ids.map(id => ITEM_PREFIX + id),
     ]);

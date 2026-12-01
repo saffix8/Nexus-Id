@@ -10,6 +10,14 @@
 - **RISK-006**: API keys were already SHA-256 only (all dev rows checked). Added per-SP limiter, 60 req / rolling
   60 s on every API-key request (`SP_RATE_LIMIT_PER_MINUTE`), 429 + Retry-After. Portal-JWT traffic not counted.
 - Tests: `api-key-security`, `user-settings`, `portal-reverify` (FT-041/IT-012, FT-043, FT-047). Backend 182/182.
+- **FR sweep (45/45 implemented in code)** at 91bdbc9: the rows further down saying FR-002 / FR-015 / FR-019 (mobile),
+  FR-017/018/013/014/008/009/011/025/030/036/041 are "missing" are superseded. Evidence: mobile `keystore.service.ts`
+  (device key, FR-002), `storage.service.ts` (AES-256-GCM + Keychain, FR-012; replaces react-native-sqlite-storage,
+  so the audit script's RISK-001 line is stale), `LockScreen.tsx` + `lib/biometric.ts` (FR-015),
+  `notification.service.ts` mobile + backend firebase-admin (FR-019), `CredentialDetailScreen.tsx` delete (FR-011);
+  backend `issuerRegistry` + `GET /issuers/:id/public-key` (FR-004). Mobile `tsc --noEmit` clean.
+  Implemented ≠ device-tested: on-device FT/NFT runs are Sprint 4 (P6/P7).
+- Gate: tagged `sprint3-complete`.
 
 # ▶ P4 account recovery — FR-037 (2026-12-01) — not committed yet
 

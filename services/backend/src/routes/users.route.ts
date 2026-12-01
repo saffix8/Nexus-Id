@@ -52,6 +52,20 @@ const UpdatePublicKeySchema = z.object({
     }),
 });
 
+const PushPreferencesSchema = z
+  .object({
+    verificationRequests: z.boolean().optional(),
+    credentialRevoked: z.boolean().optional(),
+  })
+  .refine(
+    (v) => v.verificationRequests !== undefined || v.credentialRevoked !== undefined,
+    { message: "Send verificationRequests and/or credentialRevoked" },
+  );
+
+const DeleteAccountSchema = z.object({
+  confirm: z.literal("DELETE", { error: 'Send { "confirm": "DELETE" } to delete the account' }),
+});
+
 // ── POST /register, POST /login ──────────────────────────────────────────────
 
 router.post("/register", register);
@@ -77,6 +91,9 @@ router.get(
           publicKey: true,
           deviceInfo: true,
           createdAt: true,
+          pushToken: true,
+          notifyVerificationRequests: true,
+          notifyCredentialRevoked: true,
         },
       });
 
@@ -85,14 +102,31 @@ router.get(
         return;
       }
 
-      // Only the model name leaves device_info (SCR-014 "Your phone" row).
-      const { deviceInfo, ...rest } = user;
+      // Only the model name leaves device_info (SCR-014 "Your phone" row);
+      // the push token itself never leaves the backend, only whether one exists.
+      const {
+        deviceInfo,
+        pushToken,
+        notifyVerificationRequests,
+        notifyCredentialRevoked,
+        ...rest
+      } = user;
       const info = (deviceInfo ?? {}) as Record<string, unknown>;
       const deviceName =
         typeof info.model === "string" && info.model.trim()
           ? info.model.trim().slice(0, 64)
           : null;
-      res.status(200).json(success({ ...rest, deviceName }));
+      res.status(200).json(
+        success({
+          ...rest,
+          deviceName,
+          pushEnabled: !!pushToken,
+          pushPreferences: {
+            verificationRequests: notifyVerificationRequests,
+            credentialRevoked: notifyCredentialRevoked,
+          },
+        }),
+      );
     } catch (err) {
       next(err);
     }
@@ -147,6 +181,112 @@ router.put(
       await writeAuditLog("public_key_updated", { user_id: userId });
 
       res.status(200).json(success(null));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── PUT /me/push-preferences ─────────────────────────────────────────────────
+// Settings page. Turning a type off stops that push only: pending requests
+// (API-034) and revoked status (API-015) still reach the phone when it polls.
+
+router.put(
+  "/me/push-preferences",
+  verifyJWT,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = PushPreferencesSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res
+          .status(400)
+          .json(failure(parsed.error.issues.map((e) => e.message).join("; ")));
+        return;
+      }
+      const { verificationRequests, credentialRevoked } = parsed.data;
+      const userId = req.user!.sub;
+
+      const updated = await prisma.user.updateMany({
+        where: { id: userId },
+        data: {
+          ...(verificationRequests !== undefined && {
+            notifyVerificationRequests: verificationRequests,
+          }),
+          ...(credentialRevoked !== undefined && {
+            notifyCredentialRevoked: credentialRevoked,
+          }),
+        },
+      });
+      if (updated.count === 0) {
+        res
+          .status(401)
+          .json(
+            failure(
+              "Your session belongs to an account that no longer exists. Sign out and sign in again.",
+            ),
+          );
+        return;
+      }
+
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { notifyVerificationRequests: true, notifyCredentialRevoked: true },
+      });
+      await writeAuditLog("push_preferences_updated", {
+        user_id: userId,
+        verification_requests: user.notifyVerificationRequests,
+        credential_revoked: user.notifyCredentialRevoked,
+      });
+
+      res.status(200).json(
+        success({
+          verificationRequests: user.notifyVerificationRequests,
+          credentialRevoked: user.notifyCredentialRevoked,
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── DELETE /me ───────────────────────────────────────────────────────────────
+// Settings page: delete the End User account. Cascades credential records,
+// pairings (so no browser can reach this account), portal sign-ins and
+// recoveries. Verification requests keep their row with user_id set to NULL,
+// so the Service Provider's log is unchanged (BR-023) and holds no End User
+// data (BR-015). Credentials on the phone stay on the phone; the app is told
+// by the 401 on its next call.
+
+router.delete(
+  "/me",
+  verifyJWT,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = DeleteAccountSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res
+          .status(400)
+          .json(failure(parsed.error.issues.map((e) => e.message).join("; ")));
+        return;
+      }
+      const userId = req.user!.sub;
+
+      const deleted = await prisma.$transaction(async (tx) => {
+        const result = await tx.user.deleteMany({ where: { id: userId } });
+        if (result.count > 0) {
+          await tx.auditLog.create({
+            data: { eventType: "user_account_deleted", metadata: { user_id: userId } },
+          });
+        }
+        return result.count;
+      });
+
+      if (deleted === 0) {
+        res.status(404).json(failure("Account not found"));
+        return;
+      }
+      res.status(200).json(success({ deleted: true }));
     } catch (err) {
       next(err);
     }

@@ -168,11 +168,73 @@ export interface Me {
   /** Phone model from the app's registration, if it sent one. */
   deviceName: string | null;
   createdAt: string;
+  /** Whether the phone has registered a push token (the token never leaves the backend). */
+  pushEnabled: boolean;
+  pushPreferences: PushPreferences;
 }
+
+export interface PushPreferences {
+  verificationRequests: boolean;
+  credentialRevoked: boolean;
+}
+
+export const ME_KEY = ["me"] as const;
 
 export function useMe() {
   return useQuery({
-    queryKey: ["me"],
+    queryKey: ME_KEY,
     queryFn: () => call<Me>("/api/v1/users/me", undefined, "Couldn't load your account"),
+  });
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+/** PUT /users/me/push-preferences — optimistic, rolled back on error. */
+export function useUpdatePushPreferences() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<PushPreferences>) =>
+      call<PushPreferences>(
+        "/api/v1/users/me/push-preferences",
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        },
+        "Couldn't save your notification settings",
+      ),
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: ME_KEY });
+      const previous = qc.getQueryData<Me>(ME_KEY);
+      if (previous) {
+        qc.setQueryData<Me>(ME_KEY, {
+          ...previous,
+          pushPreferences: { ...previous.pushPreferences, ...patch },
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _patch, ctx) => {
+      if (ctx?.previous) qc.setQueryData(ME_KEY, ctx.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ME_KEY }),
+  });
+}
+
+/** DELETE /users/me — the caller then clears the session cookie (API-051). */
+export function useDeleteAccount() {
+  return useMutation({
+    mutationFn: async () => {
+      await call<{ deleted: boolean }>(
+        "/api/v1/users/me",
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ confirm: "DELETE" }),
+        },
+        "Couldn't delete your account",
+      );
+      await fetch("/api/auth?action=logout", { method: "POST", credentials: "include" });
+    },
   });
 }

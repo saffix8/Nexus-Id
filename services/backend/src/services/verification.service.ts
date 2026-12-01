@@ -381,12 +381,13 @@ export class VerificationService {
     // 3. Push only to the paired End User's device (FR-019).
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { pushToken: true },
+      select: { pushToken: true, notifyVerificationRequests: true },
     });
 
-    // A notification failure must never fail the relay.
+    // A notification failure must never fail the relay. With the push turned
+    // off in Settings the request still waits in API-034 for the phone's poll.
     let notification_sent = false;
-    if (user?.pushToken) {
+    if (user?.pushToken && user.notifyVerificationRequests) {
       try {
         await notificationService.sendVerificationRequest({
           push_token: user.pushToken,

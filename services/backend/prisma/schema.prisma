@@ -18,6 +18,10 @@ model User {
   /// Bumped when account recovery replaces the device (FR-037). Session JWTs
   /// carry it as `ep`; a token with an older value is refused (SEC-005).
   sessionEpoch         Int                   @default(0) @map("session_epoch")
+  /// Push preferences (Settings). Off stops the push only; the phone still
+  /// sees pending requests (API-034) and revoked status (API-015) by polling.
+  notifyVerificationRequests Boolean       @default(true) @map("notify_verification_requests")
+  notifyCredentialRevoked    Boolean       @default(true) @map("notify_credential_revoked")
   createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   credentials          Credential[]

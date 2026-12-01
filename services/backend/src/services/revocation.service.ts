@@ -155,7 +155,7 @@ export class RevocationService {
         issuerDid: true,
         issuerName: true,
         credentialType: true,
-        user: { select: { pushToken: true } },
+        user: { select: { pushToken: true, notifyCredentialRevoked: true } },
       },
     });
     if (!credential || credential.issuerDid !== issuer.issuerId) {
@@ -175,7 +175,11 @@ export class RevocationService {
 
     // FR-018 / NFR-020. A failed push is logged and never undoes the
     // revocation (ERR-005); the wallet catches up through API-015.
-    if (inserted && credential.user.pushToken) {
+    if (
+      inserted &&
+      credential.user.pushToken &&
+      credential.user.notifyCredentialRevoked
+    ) {
       try {
         const sent = await notificationService.sendCredentialRevoked({
           push_token: credential.user.pushToken,

@@ -1,3 +1,16 @@
+# ▶ Sprint 3 cleanups — settings, RISK-006/007/008, portal FR re-verification (2026-12-01) — not committed yet
+
+- **/dashboard/settings** (End User): account details, paired browsers + revoke (API-026/027), push preferences,
+  delete account; loading / empty / error per section. Backend: `PUT /users/me/push-preferences`, `DELETE /users/me`
+  (`{confirm:"DELETE"}`; cascades pairings/credentials, SP log rows kept with `user_id` NULL), migration
+  `20261201154729_settings_push_preferences` (two boolean columns, default true). Pushes honour the preferences.
+- **RISK-008**: no sample/mock fallbacks were present in the EU dashboard, EU history or SP dashboard; nothing removed.
+- **RISK-007**: extension API/portal URLs injected at build time (`NEXUSID_API_URL`, `NEXUSID_PORTAL_URL`,
+  `npm run build:docker` → `http://localhost/api/v1` via infra nginx). Build rewrites manifest `host_permissions`.
+- **RISK-006**: API keys were already SHA-256 only (all dev rows checked). Added per-SP limiter, 60 req / rolling
+  60 s on every API-key request (`SP_RATE_LIMIT_PER_MINUTE`), 429 + Retry-After. Portal-JWT traffic not counted.
+- Tests: `api-key-security`, `user-settings`, `portal-reverify` (FT-041/IT-012, FT-043, FT-047). Backend 182/182.
+
 # ▶ P4 account recovery — FR-037 (2026-12-01) — not committed yet
 
 - **Flow (UC-007, Fig. 4.9):** web `/auth/recover` (SCR-016) → email + password (API-018, kept in an httpOnly cookie

@@ -1,10 +1,16 @@
 // Shared constants for the background worker and the popup.
 
-/** Backend API base (IF-003, IF-005). Must be listed in manifest host_permissions. */
-export const BACKEND_URL = "http://localhost:4000/api/v1";
+// Injected at build time by build.mjs (esbuild `define`) — RISK-007.
+// Set NEXUSID_API_URL / NEXUSID_PORTAL_URL, or use `npm run build:docker`.
+// build.mjs also writes the matching origin into manifest.json host_permissions.
+declare const __NEXUSID_API_URL__: string;
+declare const __NEXUSID_PORTAL_URL__: string;
+
+/** Backend API base (IF-003, IF-005). */
+export const BACKEND_URL: string = __NEXUSID_API_URL__;
 
 /** End User web portal, opened from the popup footer. */
-export const PORTAL_URL = "http://localhost:3000";
+export const PORTAL_URL: string = __NEXUSID_PORTAL_URL__;
 
 /** QR validity window (BR-002, BR-022, FR-031). Matches the backend. */
 export const QR_TTL_MS = 120 * 1000;

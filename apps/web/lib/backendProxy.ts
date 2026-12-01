@@ -47,8 +47,10 @@ async function proxy(
     },
   };
 
-  if (request.method !== "GET" && request.method !== "DELETE") {
-    init.body = await request.text();
+  if (request.method !== "GET") {
+    // DELETE usually has no body; forward one when present (DELETE /users/me confirm).
+    const body = await request.text();
+    if (body || request.method !== "DELETE") init.body = body;
   }
 
   const res = await fetch(url, init);

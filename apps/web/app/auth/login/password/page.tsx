@@ -87,6 +87,10 @@ export default function PasswordLoginPage({
             Create one
           </Link>
           <span className="mx-2 text-border-strong">·</span>
+          <Link href="/auth/recover" className="hover:text-foreground">
+            Lost your phone?
+          </Link>
+          <span className="mx-2 text-border-strong">·</span>
           <Link href="/auth/provider-login" className="hover:text-foreground">
             Service Provider?
           </Link>

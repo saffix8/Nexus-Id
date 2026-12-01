@@ -15,11 +15,15 @@ model User {
   email                String?               @unique
   passwordHash         String?               @map("password_hash")
   name                 String?
+  /// Bumped when account recovery replaces the device (FR-037). Session JWTs
+  /// carry it as `ep`; a token with an older value is refused (SEC-005).
+  sessionEpoch         Int                   @default(0) @map("session_epoch")
   createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   credentials          Credential[]
   pairings             DevicePairing[]
   portalSignIns        PortalSignIn[]
+  recoveries           AccountRecovery[]
   verificationRequests VerificationRequest[]
 
   @@map("users")
@@ -302,4 +306,32 @@ model PortalSignIn {
 
   @@index([userId])
   @@map("portal_sign_ins")
+}
+
+/// FR-037 account recovery (UC-007, API-028, API-029). Created once the
+/// password and every issuer confirmation check out; its single-use QR code
+/// (BR-002, 120 s per BR-022) registers the new device key. Only hashes of
+/// the code and poll token are stored (CON-007). No claim values (BR-015):
+/// the confirmations hold issuer, account, category, ID and expiry only.
+model AccountRecovery {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  codeHash        String    @unique @map("code_hash")
+  secretHash      String    @unique @map("secret_hash")
+  /// pending | redeemed | completed | superseded (a pending row past expiresAt is expired)
+  status          String    @default("pending")
+  /// Credential categories to re-issue on the new device
+  categories      String[]
+  /// Signed issuer confirmations handed to the new device for re-issuance
+  confirmations   Json
+  /// `jti` of each confirmation, so one cannot complete two recoveries
+  confirmationIds String[]  @map("confirmation_ids")
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  redeemedAt      DateTime? @map("redeemed_at") @db.Timestamptz(6)
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account_recoveries")
 }

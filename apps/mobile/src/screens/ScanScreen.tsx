@@ -2,7 +2,15 @@
 // corners. Pairing signs the challenge with the device key (ALG-007, via
 // crypto.service.ts) and redeems it (API-025).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import Animated, {
   FadeIn,
   useAnimatedStyle,
@@ -116,6 +124,15 @@ export function ScanScreen({ navigation }: Props) {
         });
         return;
       }
+      if (payload.purpose === 'RECOVERY') {
+        // FR-037 codes belong to a NEW phone: sign-in screen → Recover account.
+        setPhase({
+          kind: 'error',
+          message:
+            'This is an account recovery code. It is for a new phone: on the sign-in screen, choose "Recover your account".',
+        });
+        return;
+      }
       if (!userId) {
         setPhase({
           kind: 'error',
@@ -176,10 +193,17 @@ export function ScanScreen({ navigation }: Props) {
         onBack={CAN_SCAN_QR ? () => setPasteMode(false) : navigation.goBack}
         title="Paste code"
       >
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ padding: space.page, paddingTop: space[3], gap: space[5] }}
+            contentContainerStyle={{
+              padding: space.page,
+              paddingTop: space[3],
+              gap: space[5],
+            }}
           >
             <View style={s.steps}>
               {[
@@ -189,11 +213,19 @@ export function ScanScreen({ navigation }: Props) {
               ].map((line, i) => (
                 <View key={line} style={s.stepRow}>
                   <View style={s.stepNum}>
-                    <Text variant="mono" color={colors.text} style={{ fontSize: 11, lineHeight: 14 }}>
+                    <Text
+                      variant="mono"
+                      color={colors.text}
+                      style={{ fontSize: 11, lineHeight: 14 }}
+                    >
                       {i + 1}
                     </Text>
                   </View>
-                  <Text variant="bodySmall" color={colors.text} style={{ flex: 1 }}>
+                  <Text
+                    variant="bodySmall"
+                    color={colors.text}
+                    style={{ flex: 1 }}
+                  >
                     {line}
                   </Text>
                 </View>

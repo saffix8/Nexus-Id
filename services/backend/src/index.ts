@@ -21,6 +21,7 @@ import pairingsRouter from "./routes/pairings.route.js";
 import verifiersRouter from "./routes/verifiers.route.js";
 import revocationsRouter from "./routes/revocations.route.js";
 import credentialRecordsRouter from "./routes/credential-records.route.js";
+import recoveryRouter from "./routes/recovery.route.js";
 
 const PORT = Number(process.env.PORT) || 4000;
 const NODE_ENV = process.env.NODE_ENV || "development";
@@ -81,6 +82,7 @@ export function createApp() {
   app.use(`${API}/pairings`, pairingsRouter);
   app.use(`${API}/verifiers`, verifiersRouter);
   app.use(`${API}/credential-records`, credentialRecordsRouter);
+  app.use(`${API}/recovery`, recoveryRouter);
 
   // 404 handler
   app.use((_req, res) => {

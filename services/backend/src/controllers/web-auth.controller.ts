@@ -45,13 +45,35 @@ const WebLoginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-/** End User web-portal session JWT. Also used by FR-036 QR sign-in (qr-challenge.service.ts). */
-export async function issueToken(user: { id: string; email: string | null; name: string | null }) {
+/**
+ * How the session was authenticated (`amr`): "pwd" email and password
+ * (API-017/018), "qr" phone QR sign-in (FR-036), "device" a phone registered
+ * by account recovery (API-029). Recovery (API-028) accepts "pwd" only (BR-024).
+ */
+export type SessionMethod = 'pwd' | 'qr' | 'device';
+
+/** End User session JWT. Also used by FR-036 QR sign-in and FR-037 recovery. */
+export async function issueToken(
+  user: {
+    id: string;
+    email: string | null;
+    name: string | null;
+    sessionEpoch?: number;
+  },
+  amr: SessionMethod = 'pwd',
+) {
   const jwtSecret = new TextEncoder().encode(process.env.JWT_SECRET ?? '');
   const expiresInSeconds = parseExpiry(process.env.JWT_EXPIRES_IN ?? '7d');
   const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
 
-  const token = await new SignJWT({ sub: user.id, email: user.email, name: user.name })
+  const token = await new SignJWT({
+    sub: user.id,
+    email: user.email,
+    name: user.name,
+    // Session epoch (FR-037): recovery bumps it and ends older sessions.
+    ep: user.sessionEpoch ?? 0,
+    amr,
+  })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(expiresAt)

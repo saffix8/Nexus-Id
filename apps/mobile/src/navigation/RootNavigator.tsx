@@ -13,6 +13,7 @@ import { navigationRef } from './navigationRef';
 import { TabBar } from './TabBar';
 import type { RootStackParamList, TabParamList } from './types';
 import { SignInScreen } from '../screens/SignInScreen';
+import { RecoverScreen } from '../screens/RecoverScreen';
 import { LockScreen } from '../screens/LockScreen';
 import { WalletScreen } from '../screens/WalletScreen';
 import { HistoryScreen } from '../screens/HistoryScreen';
@@ -160,11 +161,14 @@ export function RootNavigator() {
       }}
     >
       {!signedIn ? (
-        <Stack.Screen
-          name="SignIn"
-          component={SignInScreen}
-          options={{ animation: 'fade' }}
-        />
+        <>
+          <Stack.Screen
+            name="SignIn"
+            component={SignInScreen}
+            options={{ animation: 'fade' }}
+          />
+          <Stack.Screen name="Recover" component={RecoverScreen} />
+        </>
       ) : !unlocked ? (
         <Stack.Screen
           name="Lock"

@@ -7,6 +7,7 @@ import { verifyJWT, requireSelf } from "../middleware/auth.middleware.js";
 import { success, failure } from "../lib/response.js";
 import { register, login } from "../controllers/auth.controller.js";
 import { Prisma } from "@prisma/client";
+import { revocationService } from "../services/revocation.service.js";
 
 const router = Router();
 
@@ -112,6 +113,16 @@ router.put(
       }
 
       const userId = req.user!.sub;
+
+      // BR-007 — a key replaced by account recovery can never come back.
+      if (await revocationService.isDeviceKeyRevoked(parsed.data.public_key)) {
+        res.status(403).json(
+          failure("This device key has been revoked", 403, {
+            code: "DEVICE_REVOKED",
+          }),
+        );
+        return;
+      }
 
       // updateMany so a token for a deleted account (e.g. after a DB re-seed)
       // gets a clear 401 instead of Prisma's generic "Record not found".

@@ -1,6 +1,7 @@
 // Sign in (SCR-001 entry) + "Securing your device…" while the Keystore key is made (FR-002).
 // Accounts are created on the web portal for the demo; the phone signs in to the same account.
 import React, { useEffect, useState } from 'react';
+import { useNavigation } from '@react-navigation/native';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { Fingerprint } from 'lucide-react-native';
@@ -14,6 +15,7 @@ import { alpha, colors, space } from '../styles/tokens';
 import { Button, Logo, Screen, Text, TextField } from '../ui';
 
 export function SignInScreen() {
+  const navigation = useNavigation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +85,11 @@ export function SignInScreen() {
             <Text variant="bodySmall" align="center">
               New to NexusID? Create your account on the web portal, then sign in here.
             </Text>
+            <Button
+              label="Lost your old phone? Recover your account"
+              variant="ghost"
+              onPress={() => navigation.navigate('Recover')}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

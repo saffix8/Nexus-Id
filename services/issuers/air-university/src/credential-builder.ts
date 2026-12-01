@@ -8,7 +8,7 @@ import type { AUStudentData } from "./portal-scraper";
 import * as fs from "fs";
 import * as path from "path";
 
-function loadIssuerPrivateKey(): string {
+export function loadIssuerPrivateKey(): string {
   // 1. Try env var first (production / Docker secret)
   if (process.env.AU_ISSUER_PRIVATE_KEY) {
     return process.env.AU_ISSUER_PRIVATE_KEY.replace(/\\n/g, "\n");

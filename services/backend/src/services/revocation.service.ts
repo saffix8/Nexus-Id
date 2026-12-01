@@ -238,18 +238,30 @@ export class RevocationService {
    * FR-037 / BR-007 — account recovery replaced this device key. Proofs bound
    * to it are rejected from now on (NFR-013, SEC-005).
    */
-  async revokeDeviceKey(publicKey: string): Promise<{ revoked_at: string }> {
+  async revokeDeviceKey(
+    publicKey: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ revoked_at: string }> {
     const subjectId = deviceKeyId(publicKey);
     if (!subjectId) {
       throw new RevocationError("Not a valid public key", "NOT_FOUND", 404);
     }
-    const { revokedAt } = await this.addEntry({
-      subjectType: RevocationSubjectType.DEVICE_KEY,
-      subjectId,
-      source: RevocationSource.ACCOUNT_RECOVERY,
-      issuerId: null,
-    });
+    const { revokedAt } = await this.addEntry(
+      {
+        subjectType: RevocationSubjectType.DEVICE_KEY,
+        subjectId,
+        source: RevocationSource.ACCOUNT_RECOVERY,
+        issuerId: null,
+      },
+      tx,
+    );
     return { revoked_at: revokedAt.toISOString() };
+  }
+
+  /** ALG-007 / UT-028 — is this device key in the registry? */
+  async isDeviceKeyRevoked(publicKey: string | null | undefined): Promise<boolean> {
+    if (!publicKey) return false;
+    return this.isRevoked({ credentialId: null, deviceKeys: [publicKey] });
   }
 
   /** API-015 / ALG-004 — the revoked credentials among the given IDs. */
@@ -324,17 +336,21 @@ export class RevocationService {
    * Inserts the entry unless one exists for the subject (ON CONFLICT DO
    * NOTHING, so two racing requests add one row). When a row is added, the
    * credential's display copy is updated and the audit record is written in
-   * the same transaction.
+   * the same transaction — the caller's, when one is given (FR-037 revokes
+   * the device key inside the recovery transaction).
    */
-  private async addEntry(entry: {
-    subjectType: RevocationSubjectType;
-    subjectId: string;
-    source: RevocationSource;
-    issuerId: string | null;
-  }): Promise<{ inserted: boolean; revokedAt: Date }> {
+  private async addEntry(
+    entry: {
+      subjectType: RevocationSubjectType;
+      subjectId: string;
+      source: RevocationSource;
+      issuerId: string | null;
+    },
+    outerTx?: Prisma.TransactionClient,
+  ): Promise<{ inserted: boolean; revokedAt: Date }> {
     const reason = REASON[entry.source];
 
-    return prisma.$transaction(async (tx) => {
+    const run = async (tx: Prisma.TransactionClient) => {
       const { count } = await tx.revocationEntry.createMany({
         data: [{ ...entry, reason }],
         skipDuplicates: true,
@@ -381,7 +397,8 @@ export class RevocationService {
       }
 
       return { inserted, revokedAt: row.createdAt };
-    });
+    };
+    return outerTx ? run(outerTx) : prisma.$transaction(run);
   }
 
   /** ALG-008.1 — audit the rejection (SEC-009), warn, and throw. */

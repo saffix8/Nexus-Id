@@ -10,6 +10,8 @@ export type TabParamList = {
 
 export type RootStackParamList = {
   SignIn: undefined;
+  /** FR-037 account recovery on a new phone. */
+  Recover: undefined;
   Lock: undefined;
   Tabs: NavigatorScreenParams<TabParamList> | undefined;
   CredentialDetail: { credentialId: string };

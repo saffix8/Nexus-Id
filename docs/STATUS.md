@@ -1,3 +1,30 @@
+# ▶ P4 account recovery — FR-037 (2026-12-01) — not committed yet
+
+- **Flow (UC-007, Fig. 4.9):** web `/auth/recover` (SCR-016) → email + password (API-018, kept in an httpOnly cookie
+  scoped to `/api/recovery`) → re-verify **directly** with each issuer (IF-001, new API-011 `POST …/reverify` on
+  NADRA/HEC/AU) → signed confirmation (`@nexusid/sd-jwt/recovery`, JWS `typ nexusid-recovery+jwt`, 10 min, no claim
+  values) → **API-028** `POST /api/v1/recovery/confirm` verifies each against `issuer_registry` and, in one
+  transaction, revokes the old device key (P2 `revokeDeviceKey`, BR-007), clears key/push token, bumps
+  `users.session_epoch` (ends the lost phone's JWT and old portal sessions), creates the single-use 120 s code →
+  phone: sign-in screen → "Recover your account" → paste code → new Keystore key signs it (ALG-007) → **API-029**
+  `POST /api/v1/recovery/devices` → issuers `POST …/reissue` (confirmation + new key) → API-014 → recovery
+  completes, audit `account_recovery_completed`, confirmation email.
+- **Reused, not duplicated:** QR payload/signing input/hashing/120 s window/API-024 polling from
+  `qr-challenge.service.ts` (new purpose `RECOVERY`); revocation registry from P2; API-014 + `acceptIssued` from P3.
+- **New table** `account_recoveries` + `users.session_epoch` (migration `fr037_account_recovery`). Tokens carry `ep`
+  and `amr` (`pwd`/`qr`/`device`); API-028 needs a fresh (≤15 min) `pwd` sign-in (BR-024).
+- **ALG-002:** a proof whose credential or bound key is in the registry is now reported **REVOKED** even when the
+  key-binding check also fails (the lost phone's key is no longer the account key).
+- **DEVICE_REVOKED (UT-028)** on device login, `POST /users/register`, `PUT /users/me/public-key`, QR redeem, API-029.
+- **Email:** `services/email.service.ts` POSTs to `MAIL_WEBHOOK_URL` when set; otherwise in-process outbox + a log line
+  (subject + account ID only). No SMTP is configured for the demo.
+- **Tests:** `account-recovery.test.ts` — FT-042, IT-013 (real mobile `lib/recovery.ts` + issuer client), BRT-025,
+  BRT-026, BRT-027, UT-028, BR-002/BR-022. Backend suite 162/162. Live HEC/NADRA `/reverify` + `/reissue` smoke-tested.
+- **Deviations / open:** employment (LinkedIn OAuth) is not a recovery precondition — re-added on the new phone
+  through the normal LinkedIn flow. A new phone can still take over by email + password sign-in
+  (`PUT /users/me/public-key` replaces the key without recovery) and `POST /users/register` is unauthenticated —
+  both pre-existing, see the hand-off. Emulator and browser tap-through not done.
+
 # ▶ P3 wallet management — FR-008, FR-009, FR-014 (2026-11-30) — not committed yet
 
 - **Bug fixed (BR-010/BR-011):** the phone sent CNIC, phone, degree and AU portal values to the backend, which

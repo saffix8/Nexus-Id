@@ -671,27 +671,12 @@ export class VerificationService {
       };
     }
 
-    // 5. Cryptographic checks; the proof must disclose exactly the predicate.
-    const result = await verifyProof(proof, {
-      issuerPublicKey: issuerRecord.publicKey,
-      userPublicKey: userRecord.publicKey,
-      expectedNonce: request.nonce,
-      verifierId: request.verifierId ?? "",
-      expectedFields: [predicate],
-    });
-    if (!result.valid) {
-      const message = result.error ?? "Proof verification failed";
-      return {
-        ok: false,
-        code: classifyProofError(message),
-        message,
-        issuer: issuerId,
-      };
-    }
-
-    // 6. Revocation registry (ALG-002 step 41, NFR-013, BR-006): the credential
-    //    jti, the device key that signed the KB-JWT, or the holder key the
-    //    credential is bound to (cnf.jwk). Effective as soon as an entry exists.
+    // 5. Revocation registry (ALG-002 step 41, NFR-013, BR-006): the credential
+    //    jti, the account's device key, or the holder key the credential is
+    //    bound to (cnf.jwk). Looked up first so that a revoked credential or
+    //    key is reported as REVOKED even when its key-binding signature no
+    //    longer matches the account — e.g. the lost phone after recovery
+    //    (FR-037, BR-007), whose key is no longer the registered one.
     const credentialJti = sdJwtCredentialId(proof.presentation.sd_jwt);
     const cnf = payload["cnf"];
     const holderJwk =
@@ -712,15 +697,33 @@ export class VerificationService {
             })
           )?.status === "revoked"
         : false;
-    if (inRegistry || legacyRevoked) {
+    const revoked: CheckResult = {
+      ok: false,
+      code: "REVOKED",
+      message:
+        "This credential or device key has been revoked and cannot be used",
+      issuer: issuerId,
+    };
+
+    // 6. Cryptographic checks; the proof must disclose exactly the predicate.
+    const result = await verifyProof(proof, {
+      issuerPublicKey: issuerRecord.publicKey,
+      userPublicKey: userRecord.publicKey,
+      expectedNonce: request.nonce,
+      verifierId: request.verifierId ?? "",
+      expectedFields: [predicate],
+    });
+    if (inRegistry) return revoked; // rejected either way; REVOKED is the reason
+    if (!result.valid) {
+      const message = result.error ?? "Proof verification failed";
       return {
         ok: false,
-        code: "REVOKED",
-        message:
-          "This credential or device key has been revoked and cannot be used",
+        code: classifyProofError(message),
+        message,
         issuer: issuerId,
       };
     }
+    if (legacyRevoked) return revoked;
 
     // 7. The issuer-signed predicate must hold.
     if (result.verifiedFields[predicate] !== true) {

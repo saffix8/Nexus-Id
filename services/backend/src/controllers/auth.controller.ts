@@ -11,6 +11,7 @@ import prisma from "../lib/prisma.js";
 import { verifyDeviceSignature } from "../lib/device-signature.js";
 import type { Prisma } from "@prisma/client";
 import { success, failure } from "../lib/response.js";
+import { revocationService } from "../services/revocation.service.js";
 const RSA_PEM_REGEX =
   /^-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----\s*$/;
 
@@ -89,6 +90,14 @@ export async function register(
 
     const { user_id, public_key, push_token, device_info } = parsed.data;
 
+    // BR-007 — a key replaced by account recovery can never be registered again.
+    if (await revocationService.isDeviceKeyRevoked(public_key)) {
+      res
+        .status(403)
+        .json(failure("This device key has been revoked", 403, { code: "DEVICE_REVOKED" }));
+      return;
+    }
+
     const user = await prisma.user.upsert({
       where: { id: user_id },
       update: {
@@ -145,6 +154,14 @@ export async function login(
       return;
     }
 
+    // ALG-007 / UT-028 — a key replaced by account recovery is refused.
+    if (await revocationService.isDeviceKeyRevoked(user.publicKey)) {
+      res
+        .status(403)
+        .json(failure("This device key has been revoked", 403, { code: "DEVICE_REVOKED" }));
+      return;
+    }
+
     if (!verifyDeviceSignature(user.publicKey, challenge, signature)) {
       res.status(401).json(failure("Signature verification failed"));
       return;
@@ -154,7 +171,7 @@ export async function login(
     const expiresInSeconds = parseExpiry(process.env.JWT_EXPIRES_IN ?? "7d");
     const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
 
-    const token = await new SignJWT({ sub: user_id })
+    const token = await new SignJWT({ sub: user_id, ep: user.sessionEpoch })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()
       .setExpirationTime(expiresAt)

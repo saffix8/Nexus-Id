@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { nadraClient, NadraVerificationError, type NadraPersonData } from './verisys-client';
 import { buildCredential, CredentialBuildError } from './credential-builder';
+import { RecoveryIssuer, RecoveryIssuerError } from '@nexusid/sd-jwt/recovery';
 
 const router = Router();
 
@@ -53,7 +54,7 @@ router.post('/verify', async (req: Request, res: Response) => {
   if (!parsed.success) {
     return res.status(400).json({
       success: false,
-      error:   parsed.error.errors[0]?.message ?? 'Validation failed',
+      error:   parsed.error.issues[0]?.message ?? 'Validation failed',
       timestamp: new Date().toISOString(),
     });
   }
@@ -113,7 +114,7 @@ router.post('/verify-otp', async (req: Request, res: Response) => {
   if (!parsed.success) {
     return res.status(400).json({
       success: false,
-      error:   parsed.error.errors[0]?.message ?? 'Validation failed',
+      error:   parsed.error.issues[0]?.message ?? 'Validation failed',
       timestamp: new Date().toISOString(),
     });
   }
@@ -175,6 +176,90 @@ router.post('/verify-otp', async (req: Request, res: Response) => {
       error:     'Internal server error',
       timestamp: new Date().toISOString(),
     });
+  }
+});
+
+// ── FR-037 account recovery (API-011) ──────────────────────────────────────
+// The portal re-verifies the End User here directly (IF-001): /verify sends
+// the OTP as usual, then /reverify checks it and returns a signed
+// confirmation instead of a credential. The NADRA record is kept in memory
+// for the confirmation's 10 minutes, single use, so /reissue can bind a new
+// credential to the new phone's key without the CNIC being entered again.
+
+const recovery = new RecoveryIssuer<NadraPersonData>({
+  issuerDID: 'nadra.gov.pk',
+  keyId: 'nadra-key-v1',
+  category: 'identity',
+  privateKey: () => {
+    const key = process.env.NADRA_ISSUER_PRIVATE_KEY;
+    if (!key) throw new Error('NADRA_ISSUER_PRIVATE_KEY environment variable is not set');
+    return key;
+  },
+});
+
+const reverifySchema = z.object({
+  session_id: z.string().uuid('Invalid session_id'),
+  otp:        z.string().length(6, 'OTP must be 6 digits').regex(/^\d+$/, 'OTP must be numeric'),
+  account_id: z.string().uuid('Invalid account_id'),
+});
+
+const reissueSchema = z.object({
+  confirmation:    z.string().min(1, 'confirmation is required').max(8192),
+  user_public_key: z.string().min(100, 'Invalid RSA public key'),
+});
+
+router.post('/reverify', async (req: Request, res: Response) => {
+  const parsed = reverifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error:   parsed.error.issues[0]?.message ?? 'Validation failed',
+      timestamp: new Date().toISOString(),
+    });
+  }
+  const { session_id, otp, account_id } = parsed.data;
+  const session = sessions.get(session_id);
+  if (!session || Date.now() - session.createdAt > SESSION_TTL_MS || session.otp !== otp) {
+    // 401: NADRA could not confirm the identity (UC-007 5.E1)
+    return res.status(401).json({
+      success: false,
+      error:   'NADRA could not confirm your identity. Check the code and try again.',
+      timestamp: new Date().toISOString(),
+    });
+  }
+  sessions.delete(session_id);
+
+  try {
+    const data = await recovery.confirm(account_id, session.nadraData);
+    return res.status(200).json({ success: true, data, timestamp: new Date().toISOString() });
+  } catch (err) {
+    console.error('[NADRA /reverify] Confirmation error:', err instanceof Error ? err.message : err);
+    return res.status(500).json({ success: false, error: 'Internal server error', timestamp: new Date().toISOString() });
+  }
+});
+
+router.post('/reissue', async (req: Request, res: Response) => {
+  const parsed = reissueSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error:   parsed.error.issues[0]?.message ?? 'Validation failed',
+      timestamp: new Date().toISOString(),
+    });
+  }
+  try {
+    const credential = await recovery.reissue(parsed.data.confirmation, (record) =>
+      buildCredential(record, parsed.data.user_public_key),
+    );
+    return res.status(200).json({ success: true, data: { credential }, timestamp: new Date().toISOString() });
+  } catch (err) {
+    if (err instanceof RecoveryIssuerError) {
+      return res.status(err.statusCode).json({
+        success: false, error: err.message, code: err.code, timestamp: new Date().toISOString(),
+      });
+    }
+    console.error('[NADRA /reissue] Error:', err instanceof Error ? err.message : err);
+    return res.status(500).json({ success: false, error: 'Failed to issue credential. Please try again.', timestamp: new Date().toISOString() });
   }
 });
 

@@ -325,6 +325,30 @@ class ApiService {
     return data.token;
   }
 
+  /**
+   * API-029 (FR-037): registers this new phone's public key with the single-use
+   * recovery code from the web portal. Unauthenticated — the code is the
+   * credential. Saves the returned session token.
+   */
+  async recoveryRegisterDevice(body: {
+    challenge: string;
+    public_key: string;
+    signature: string;
+    push_token: string;
+    device_info: Record<string, unknown>;
+  }): Promise<import('../lib/recovery').RecoveryRegistration> {
+    await this.clearToken(); // never send an old session with the code
+    const data = await this.request<
+      import('../lib/recovery').RecoveryRegistration
+    >({
+      method: 'POST',
+      url: '/recovery/devices',
+      data: body,
+    });
+    await this.saveToken(data.token);
+    return data;
+  }
+
   /** Registers this device's Keystore public key (PEM) for the signed-in user. */
   async updateMyPublicKey(publicKeyPem: string): Promise<void> {
     await this.request<null>({

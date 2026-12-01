@@ -181,6 +181,24 @@ class IssuerService {
   }
 
   /**
+   * FR-037 / UC-007 step 9: the issuer checks its own recovery confirmation
+   * and signs a new credential bound to this phone's new key. No attribute
+   * value is sent: the issuer kept the record it re-verified.
+   */
+  async reissueForRecovery(
+    category: AttributeCategory,
+    confirmation: string,
+    publicKeyPem: string,
+  ): Promise<SDJWTCredential> {
+    return (
+      await this.post<{ credential: SDJWTCredential }>(category, '/reissue', {
+        confirmation,
+        user_public_key: publicKeyPem,
+      })
+    ).credential;
+  }
+
+  /**
    * Issue (or re-issue, FR-014) a credential of `category` from the stored
    * attributes, bound to `publicKeyPem`. Each branch talks to that category's
    * issuer only (BR-010, BR-013).

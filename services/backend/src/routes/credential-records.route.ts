@@ -24,6 +24,7 @@ import {
   CredentialsError,
 } from "../services/credentials.service.js";
 import { success, failure } from "../lib/response.js";
+import { recoveryService } from "../services/recovery.service.js";
 
 const router = Router();
 router.use(verifyJWT);
@@ -68,6 +69,8 @@ router.post(
         req.user!.sub,
         parsed.data,
       );
+      // FR-037 — the last re-issued credential completes a recovery.
+      await recoveryService.onCredentialRegistered(req.user!.sub);
       res.status(201).json(success(data));
     } catch (err) {
       handleError(err, res, next);

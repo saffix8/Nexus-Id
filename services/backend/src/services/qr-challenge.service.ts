@@ -37,6 +37,7 @@ import prisma from "../lib/prisma.js";
 import { verifyDeviceSignature } from "../lib/device-signature.js";
 import { browserLabelOf } from "../lib/user-agent.js";
 import { issueToken } from "../controllers/web-auth.controller.js";
+import { revocationService } from "./revocation.service.js";
 import {
   AppError,
   ConflictError,
@@ -55,6 +56,13 @@ const SIGN_IN_COLLECT_MS = 60 * 1000;
 
 export const QR_CHALLENGE_PURPOSES = ["PAIRING", "SIGN_IN"] as const;
 export type QrChallengePurpose = (typeof QR_CHALLENGE_PURPOSES)[number];
+/**
+ * RECOVERY (FR-037) codes are created only by API-028 after the password and
+ * the issuer confirmations check out, and redeemed only by API-029 from the
+ * new phone (recovery.service.ts). They share the payload, signing input,
+ * hashing, validity window and API-024 polling with the other two.
+ */
+export type QrPurpose = QrChallengePurpose | "RECOVERY";
 
 export type QrChallengeState = "PENDING" | "REDEEMED" | "EXPIRED";
 
@@ -71,9 +79,17 @@ export interface CreatedQrChallenge {
   qrPayload: string;
 }
 
+/** RECOVERY only: how far the new phone has got (SCR-016 completion message). */
+export interface RecoveryProgress {
+  deviceLinked: boolean;
+  credentialsExpected: number;
+  credentialsReissued: number;
+  completed: boolean;
+}
+
 export interface QrChallengeStatus {
   challengeId: string;
-  purpose: QrChallengePurpose;
+  purpose: QrPurpose;
   state: QrChallengeState;
   expiresAt: string;
   redeemedAt: string | null;
@@ -87,6 +103,7 @@ export interface QrChallengeStatus {
    */
   sessionToken?: string;
   sessionExpiresAt?: string;
+  recovery?: RecoveryProgress;
 }
 
 /** Reads a display name from the device_info JSON the app registered with. */
@@ -115,7 +132,7 @@ const PAIRING_WEB_URL = (
  * Mirrored in apps/web/lib/pairing.ts and apps/mobile/src/services/crypto.service.ts.
  */
 export function qrChallengeSigningInput(
-  purpose: QrChallengePurpose,
+  purpose: QrPurpose,
   challengeId: string,
   code: string,
 ): string {
@@ -128,7 +145,7 @@ export function qrChallengeSigningInput(
  * `t` is omitted for PAIRING so v1.0 extensions/apps keep working.
  */
 export function buildQrPayload(
-  purpose: QrChallengePurpose,
+  purpose: QrPurpose,
   challengeId: string,
   code: string,
 ): string {
@@ -155,12 +172,12 @@ export function hashesMatch(a: string, b: string): boolean {
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
-function randomToken(): string {
+export function randomToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
 /** Challenge state as the SRS names it, from the stored row. */
-function challengeState(row: {
+export function challengeState(row: {
   status: string;
   expiresAt: Date;
 }): QrChallengeState {
@@ -259,9 +276,14 @@ class QrChallengeService {
   ): Promise<QrChallengeStatus> {
     const row = await prisma.portalSignIn.findUnique({
       where: { id: challengeId },
-      include: { user: { select: { id: true, email: true, name: true } } },
+      include: {
+        user: {
+          select: { id: true, email: true, name: true, sessionEpoch: true },
+        },
+      },
     });
-    if (!row || !hashesMatch(row.secretHash, sha256(pollToken))) {
+    if (!row) return this.getRecoveryStatus(challengeId, pollToken);
+    if (!hashesMatch(row.secretHash, sha256(pollToken))) {
       throw new NotFoundError("QR challenge");
     }
 
@@ -286,7 +308,7 @@ class QrChallengeService {
     });
     if (claimed.count === 0) return base;
 
-    const { token, expiresAt } = await issueToken(row.user);
+    const { token, expiresAt } = await issueToken(row.user, "qr");
     await prisma.auditLog.create({
       data: {
         eventType: "portal_sign_in",
@@ -298,6 +320,55 @@ class QrChallengeService {
       ...base,
       sessionToken: token,
       sessionExpiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  /**
+   * API-024 for RECOVERY (FR-037) — the recovery page polls until the new
+   * phone has linked and re-registered a credential of every category.
+   * Superseded codes read as expired.
+   */
+  private async getRecoveryStatus(
+    challengeId: string,
+    pollToken: string,
+  ): Promise<QrChallengeStatus> {
+    const row = await prisma.accountRecovery.findUnique({
+      where: { id: challengeId },
+    });
+    if (!row || !hashesMatch(row.secretHash, sha256(pollToken))) {
+      throw new NotFoundError("QR challenge");
+    }
+
+    const deviceLinked = row.redeemedAt !== null;
+    const reissued = deviceLinked
+      ? await prisma.credential.findMany({
+          where: {
+            userId: row.userId,
+            createdAt: { gte: row.redeemedAt! },
+            credentialType: { in: row.categories },
+          },
+          select: { credentialType: true },
+          distinct: ["credentialType"],
+        })
+      : [];
+
+    return {
+      challengeId: row.id,
+      purpose: "RECOVERY",
+      state:
+        row.status === "superseded"
+          ? "EXPIRED"
+          : challengeState({ status: row.status, expiresAt: row.expiresAt }),
+      expiresAt: row.expiresAt.toISOString(),
+      redeemedAt: row.redeemedAt?.toISOString() ?? null,
+      active: false,
+      deviceName: null,
+      recovery: {
+        deviceLinked,
+        credentialsExpected: row.categories.length,
+        credentialsReissued: reissued.length,
+        completed: row.status === "completed",
+      },
     };
   }
 
@@ -340,6 +411,10 @@ class QrChallengeService {
     });
     if (!user?.publicKey) {
       throw new AppError("No device key is registered for this account", 401);
+    }
+    // UT-028 — a device key replaced by account recovery is refused (BR-007).
+    if (await revocationService.isDeviceKeyRevoked(user.publicKey)) {
+      throw new AppError("This device key has been revoked", 403);
     }
     const signed = qrChallengeSigningInput(row.purpose, challengeId, code);
     if (!verifyDeviceSignature(user.publicKey, signed, signature)) {

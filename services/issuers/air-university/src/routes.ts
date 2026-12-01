@@ -1,7 +1,9 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { AirUniversityPortalScraper, ScraperError } from "./portal-scraper";
-import { buildCredential } from "./credential-builder";
+import { buildCredential, loadIssuerPrivateKey } from "./credential-builder";
+import { RecoveryIssuer, RecoveryIssuerError } from "@nexusid/sd-jwt/recovery";
+import type { AUStudentData } from "./portal-scraper";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -40,7 +42,7 @@ router.post(
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        error: parsed.error.errors.map((e) => e.message).join(", "),
+        error: parsed.error.issues.map((e) => e.message).join(", "),
         timestamp: new Date().toISOString(),
       });
       return;
@@ -102,6 +104,100 @@ router.post(
       // Unknown error — pass to global handler, but strip any sensitive context
       const sanitized = new Error("Internal scraper error. Please try again.");
       next(sanitized);
+    }
+  },
+);
+
+// ── FR-037 ACCOUNT RECOVERY (API-011) ──────────────────────────────────────────
+// /reverify signs in to the student portal again, directly from the NexusID
+// portal (IF-001), and returns a signed confirmation. The username and
+// password are used once, as in /scrape. The student record is kept in memory
+// for the confirmation's 10 minutes, single use, for /reissue.
+
+const recovery = new RecoveryIssuer<AUStudentData>({
+  issuerDID: "au.edu.pk",
+  keyId: "au-issuer-key-v1",
+  category: "enrollment",
+  privateKey: loadIssuerPrivateKey,
+});
+
+const reverifySchema = z.object({
+  username: z.string().min(1, "Username is required").max(100),
+  password: z.string().min(1, "Password is required").max(200),
+  otp: z.string().length(6).optional(),
+  account_id: z.string().uuid("Invalid account_id"),
+});
+
+const reissueSchema = z.object({
+  confirmation: z.string().min(1, "confirmation is required").max(8192),
+  user_public_key: scrapeSchema.shape.user_public_key,
+});
+
+router.post(
+  "/reverify",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const parsed = reverifySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues.map((e) => e.message).join(", "),
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+    const { username, password, otp, account_id } = parsed.data;
+    try {
+      console.info("[AU Recovery] Re-verifying user: [REDACTED]");
+      const studentData = await scraper.scrapeStudentData(username, password, otp);
+      const data = await recovery.confirm(account_id, studentData);
+      res.status(200).json({ success: true, data, timestamp: new Date().toISOString() });
+    } catch (err) {
+      if (err instanceof ScraperError) {
+        // 401: the portal could not confirm the student (UC-007 5.E1)
+        res.status(err.code === "LOGIN_FAILED" || err.code === "OTP_FAILED" ? 401 : 400).json({
+          success: false,
+          error_code: err.code,
+          error:
+            err.code === "OTP_REQUIRED"
+              ? "An OTP is required. Please re-submit with the OTP sent to your registered mobile."
+              : "Air University could not confirm your enrollment. Check your portal username and password.",
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+      next(new Error("Internal scraper error. Please try again."));
+    }
+  },
+);
+
+router.post(
+  "/reissue",
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const parsed = reissueSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues.map((e) => e.message).join(", "),
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+    try {
+      const credential = await recovery.reissue(parsed.data.confirmation, (record) =>
+        buildCredential(record, parsed.data.user_public_key),
+      );
+      res.status(200).json({ success: true, data: { credential }, timestamp: new Date().toISOString() });
+    } catch (err) {
+      if (err instanceof RecoveryIssuerError) {
+        res.status(err.statusCode).json({
+          success: false,
+          error: err.message,
+          code: err.code,
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+      next(err);
     }
   },
 );

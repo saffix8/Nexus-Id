@@ -275,10 +275,10 @@ export default function QrSignInPage({
                 </Link>
               </Button>
               <Link
-                href={passwordHref}
+                href="/auth/recover"
                 className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-foreground"
               >
-                Lost your phone? Sign in with your password
+                Lost your phone? Recover your account
                 <ArrowRight
                   className="size-3.5"
                   strokeWidth={1.75}

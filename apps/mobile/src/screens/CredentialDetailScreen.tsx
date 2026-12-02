@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // SCR-003 Credential Detail (FR-010–FR-014) — Apple Wallet pass detail.
 import React, { useState } from 'react';
 import {

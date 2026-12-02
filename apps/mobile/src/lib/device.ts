@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // FR-002 device key, via keystore.service.ts as documented there:
 // the PEM is only returned by generateKeyPair(), so it is cached in the auth
 // store; without a cached PEM the pair is re-created (deleteKeyPair → generateKeyPair).

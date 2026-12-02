@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Wallet display rules shared by the screens.
 import type { SDJWTCredential } from '@nexusid/types';
 import {

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Parses a NexusID QR: the extension's pairing code (FR-003), the web portal's
 // sign-in code (FR-036, SCR-013) or its account recovery code (FR-037, SCR-016).
 export type QrPurpose = 'PAIRING' | 'SIGN_IN' | 'RECOVERY';

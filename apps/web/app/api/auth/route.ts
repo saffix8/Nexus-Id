@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import { type NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE, AUTH_COOKIE_OPTIONS, VERIFIER_COOKIE } from '@/lib/auth';
 

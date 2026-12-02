@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // SCR-016 Account Recovery (FR-037, UC-007, Fig. 5.16). Four steps:
 //   1. Email + password (API-018 via /api/recovery). Wrong ones: inline error.

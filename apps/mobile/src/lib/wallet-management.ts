@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * wallet-management.ts
  * MOD-1 / MOD-2 wallet management: national identity upload (FR-008), profile

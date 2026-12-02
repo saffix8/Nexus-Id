@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // In-app authentication (FR-015). A plain biometric/device-credential check —
 // it does not touch the Keystore signing key (that stays in keystore.service.ts).
 import ReactNativeBiometrics from 'react-native-biometrics';

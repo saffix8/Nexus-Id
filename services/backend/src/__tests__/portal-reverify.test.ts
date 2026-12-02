@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * portal-reverify.test.ts — re-verification of the portal FRs, real crypto
  *

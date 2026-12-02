@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // In-memory stand-in for react-native-keychain (Android Keystore-backed on
 // the phone). Holds only the AES key of the encrypted wallet store.
 export const __raw = new Map<string, { username: string; password: string }>();

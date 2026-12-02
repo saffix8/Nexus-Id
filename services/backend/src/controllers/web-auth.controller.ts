@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/controllers/web-auth.controller.ts
 //
 // Email/password auth for the web dashboard — separate from the mobile

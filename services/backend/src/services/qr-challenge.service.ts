@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/services/qr-challenge.service.ts
 //
 // Single-use QR challenges (SRS IF-003: API-023, API-024, API-025).

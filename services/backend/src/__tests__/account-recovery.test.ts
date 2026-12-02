@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * account-recovery.test.ts
  *

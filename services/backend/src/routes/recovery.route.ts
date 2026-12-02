@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/routes/recovery.route.ts
 //
 // /api/v1/recovery — FR-037 Account Recovery via Re-Issuance (IF-003).

@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // My credentials — web stand-in for mobile SCR-002 (FR-010; DESIGN.md §5.1, §7).
 // Document-style CredentialCards with predicate labels only; status Valid / Expired / Revoked.

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import axios from "axios";
 import prisma from "../lib/prisma.js";
 import { sdJwtCredentialId } from "../lib/sd-jwt-payload.js";

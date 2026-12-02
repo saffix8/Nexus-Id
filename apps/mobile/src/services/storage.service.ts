@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * storage.service.ts
  * NexusID Mobile — encrypted on-device credential store (CON-010, BR-011).

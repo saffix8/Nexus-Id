@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/routes/revocations.route.ts
 //
 // API-041 POST /api/v1/revocations (IF-008, FR-017, ALG-008).

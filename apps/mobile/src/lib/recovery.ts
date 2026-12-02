@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // FR-037 account recovery on the NEW phone (UC-007 steps 8–10, API-029).
 //
 // The recovery page on the web portal shows a single-use QR code after the

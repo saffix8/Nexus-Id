@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // apps/web/lib/issuers.ts
 //
 // IF-001 from the browser wallet: attribute values go straight from this

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/services/email.service.ts
 //
 // Outgoing account email (FR-037 step 10: "confirms the recovery on screen

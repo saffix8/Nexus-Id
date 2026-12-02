@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // In-memory stand-in for @react-native-async-storage/async-storage, used when
 // backend tests run the real mobile wallet modules. `__raw` exposes exactly
 // what the phone would have written to disk, so a test can inspect it.

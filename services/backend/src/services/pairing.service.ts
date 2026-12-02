@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/services/pairing.service.ts
 //
 // Browser <-> device pairings (SRS FR-003, FR-038; IF-003 API-026, API-027).

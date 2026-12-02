@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Category display (DESIGN.md §3.1, §3.6) — labels and issuers from the shared map in packages/types.
 import { BriefcaseBusiness, GraduationCap, IdCard, School, type LucideIcon } from 'lucide-react-native';
 import { CATEGORY_DISPLAY, PREDICATE_CODES, PREDICATE_DISPLAY, type CredentialType, type PredicateCode } from '@nexusid/types';

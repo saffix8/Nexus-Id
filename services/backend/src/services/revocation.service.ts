@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/services/revocation.service.ts
 //
 // The revocation registry (ADR-006). Three sources write to it:

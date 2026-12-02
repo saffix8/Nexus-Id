@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import { create } from 'zustand';
 import type { SDJWTCredential } from '@nexusid/types';
 import { getStorage } from '../lib/storage';

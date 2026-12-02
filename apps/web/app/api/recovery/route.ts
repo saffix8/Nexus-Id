@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // apps/web/app/api/recovery/route.ts
 //
 // Server side of SCR-016 Account Recovery (FR-037, UC-007). Page JS never

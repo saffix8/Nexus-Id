@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // SCR-006 Profile: account, your details (FR-008 national identity upload, FR-009 edit),
 // device key, paired browsers, sign out.
 // Grouped settings list — one row per action, not a stack of big buttons.

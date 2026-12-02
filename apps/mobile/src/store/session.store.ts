@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import { create } from 'zustand';
 import type { Proof } from '@nexusid/types';
 import type { PendingRequestDTO } from '../services/api.service';

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import { backendProxy } from "@/lib/backendProxy";
 
 const handler = backendProxy("users");

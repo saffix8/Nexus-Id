@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // SCR-013 — End User sign-in with the phone (FR-036), WhatsApp Web style:
 // QRPanel on the left, three steps on the right.

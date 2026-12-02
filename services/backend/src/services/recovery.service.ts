@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/services/recovery.service.ts
 //
 // FR-037 Account Recovery via Re-Issuance (UC-007, SCR-016, Fig. 4.9,

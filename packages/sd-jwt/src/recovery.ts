@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * NexusID — account recovery confirmations (FR-037, UC-007, BR-024, API-011).
  *

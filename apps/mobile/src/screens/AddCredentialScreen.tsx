@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // SCR-004 Add credential + SCR-005 attribute entry (FR-006, FR-007).
 // State machine: pick source → form (→ OTP for NADRA) → processing → success | error.
 // Requests go from this phone straight to the issuer for the chosen category

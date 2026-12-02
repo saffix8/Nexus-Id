@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // Add credential — web stand-in for mobile SCR-004/005 (FR-006, FR-007; DESIGN.md §6.2).
 // State machine: device key → pick source → issuer form [→ NADRA OTP] → processing → success | error.

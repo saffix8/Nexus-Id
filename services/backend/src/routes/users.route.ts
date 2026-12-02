@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/routes/users.route.ts
 
 import { Router, Request, Response, NextFunction } from "express";

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * wallet-management.test.ts
  *

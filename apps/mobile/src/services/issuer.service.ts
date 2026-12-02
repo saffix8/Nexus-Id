@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * issuer.service.ts
  * NexusID Mobile — IF-001 Issuance API client (API-003 … API-006).

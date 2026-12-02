@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/controllers/auth.controller.ts
 //
 // Single source of truth for MOBILE register/login (RSA-challenge flow).

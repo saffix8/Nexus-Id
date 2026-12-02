@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import { backendProxy } from "@/lib/backendProxy";
 
 // IF-002 credential records: API-014 register metadata (FR-007), API-015

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // SCR-005 attribute entry (update mode) + SCR-006 Edit Attribute.
 //   FR-008  national identity upload: stored encrypted on this phone only;
 //           shown only after in-app authentication.

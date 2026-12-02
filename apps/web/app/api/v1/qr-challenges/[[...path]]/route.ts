@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import { backendProxy } from "@/lib/backendProxy";
 
 // QR challenges (SRS API-025): the web stand-in for the phone redeems a

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Lock screen (FR-015): biometric prompt opens automatically before the wallet is shown.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';

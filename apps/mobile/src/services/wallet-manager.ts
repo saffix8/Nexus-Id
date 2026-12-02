@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Wires wallet-management.ts to the real app: the encrypted store, the
 // credentials store (FR-013 invalidateCredential from P2), API-014, the IF-001
 // issuer client, the device public key and FR-015 in-app authentication.

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Sign in (SCR-001 entry) + "Securing your device…" while the Keystore key is made (FR-002).
 // Accounts are created on the web portal for the demo; the phone signs in to the same account.
 import React, { useEffect, useState } from 'react';

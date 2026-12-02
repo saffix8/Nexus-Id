@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // FR-037 account recovery on a new phone (UC-007 steps 8–10). Reached from the
 // sign-in screen. The web portal's recovery page (SCR-016) shows a single-use
 // code after the password and issuer re-verification; this screen takes it,

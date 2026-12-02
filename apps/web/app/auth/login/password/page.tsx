@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // End User email + password sign-in — fallback for SCR-013 QR sign-in (/auth/login),
 // e.g. before the phone app is signed in, or after losing the phone.

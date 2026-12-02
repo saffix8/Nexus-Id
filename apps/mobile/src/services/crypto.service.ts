@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * apps/mobile/src/services/crypto.service.ts
  *

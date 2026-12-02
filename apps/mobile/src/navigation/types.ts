@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { CredentialType } from '@nexusid/types';
 import type { AttributeCategory } from '../services/issuer.service';

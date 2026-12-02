@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // SCR-007 Scan QR (FR-003): full-screen camera, rounded cutout with animated
 // corners. Pairing signs the challenge with the device key (ALG-007, via
 // crypto.service.ts) and redeems it (API-025).

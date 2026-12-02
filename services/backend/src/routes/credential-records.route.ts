@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/routes/credential-records.route.ts
 //
 // IF-002 credential records, device JWT:

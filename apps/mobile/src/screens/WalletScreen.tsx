@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // SCR-002 Credential Wallet (FR-010) — Apple Wallet-style stack of CredentialCards.
 import React, { useCallback, useEffect } from 'react';
 import {

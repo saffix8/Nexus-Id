@@ -48,5 +48,9 @@ module.exports = {
   setupFiles: ["<rootDir>/../../jest.setup.cjs"],
   globalSetup: "<rootDir>/jest.global-setup.cjs",
 
-  testPathIgnorePatterns: ["/node_modules/", "/__tests__/helpers.ts"],
+  testPathIgnorePatterns: [
+    "/node_modules/",
+    "/__tests__/helpers.ts",
+    "/__tests__/srs/harness.ts",
+  ],
 };

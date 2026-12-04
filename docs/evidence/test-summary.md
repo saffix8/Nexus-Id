@@ -26,14 +26,25 @@ gate — runs inside the suite.
 | Functional (FT-001 to FT-053)       | 53      | 51       | 51      | 0      | 2       | 100%      |
 | Business rules (BRT-001 to BRT-040) | 40      | 39       | 38      | 1      | 1       | 97.4%     |
 | Integration (IT-001 to IT-016)      | 16      | 16       | 16      | 0      | 0       | 100%      |
-| Non-functional (NFT-001 to NFT-027) | 27      | 8        | 8       | 0      | 0       | 100%      |
-| **Total**                           | **178** | **156**  | **154** | **2**  | **3**   | **98.7%** |
+| Non-functional (NFT-001 to NFT-027) | 27      | 13       | 13      | 0      | 0       | 100%      |
+| **Total**                           | **178** | **161**  | **159** | **2**  | **3**   | **98.8%** |
 
-Pass rate is passed ÷ executed. Nineteen non-functional cases were not executed
-in this session: they are timed on a physical device or over 4G, run with
-testers, or need the browser matrix, the TLS deployment or a load generator.
-They are listed in §4 with what each needs, and are the remaining Sprint 4
-task. Planned = executed + blocked + not executed in every row.
+Pass rate is passed ÷ executed. Fourteen non-functional cases were not
+executed: they are timed on a physical device, run with testers, or need the
+browser matrix or the TLS deployment. They are listed in §5 with what each
+needs, and the exact command or step for each is in
+`docs/evidence/nft/MANUAL-CHECKLIST.md`. Planned = executed + blocked + not
+executed in every row.
+
+**Read the non-functional row with its caveat.** Of the 13 executed, two were
+measured in the environment the SRS specifies — NFT-019 and NFT-001, which name
+no device and no network condition — and seven are Jest assertions of a stated
+target. The other four, NFT-007, NFT-008, NFT-009 and NFT-025, were measured on
+localhost with a software signer rather than on a handset over 4G, so they are
+**indicative, not conforming**: they establish that the system is nowhere near
+its budget, not that the budget is met on the target device. Each says so in
+its own summary file (`conforming: false`). The conforming re-run needs the
+phone.
 
 Both failures are the same defect, DEF-001 (`docs/evidence/defect-log.md`).
 No Critical defect was found.
@@ -173,38 +184,80 @@ can only expire. That is a separate defect from TXN-001, which is satisfied.
 
 ## 5. Non-functional tests — SRS Table 6.11
 
-27 planned, 8 executed, 8 passed, 19 not executed.
+27 planned, 13 executed, 13 passed, 14 not executed.
 
-The eight executed are the ones whose target is asserted exactly by a case of
-this run, with nothing timed on hardware:
+### 5.1 Measured by script (6 cases)
 
-| Case    | NFR     | Target                                                                                    | Observed                                                                                                              | Evidence                                   |
-| ------- | ------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| NFT-010 | NFR-010 | 0 claim values in the outcome responses, the database and the logs after 20 verifications | 0                                                                                                                     | BRT-036                                    |
-| NFT-012 | NFR-012 | Every proof carries a timestamp; 59 s accepted, 61 s rejected                             | 60 s accepted, 61 s rejected; `iat` present in every proof                                                            | UT-003, UT-011                             |
-| NFT-013 | NFR-013 | 100% of proofs from a revoked credential or device key rejected                           | 100%                                                                                                                  | UT-013, BRT-007                            |
-| NFT-015 | NFR-015 | 100% of proofs with one byte changed fail                                                 | 100% across all three parts — issuer JWT (UT-005), disclosure (`verification-flow.test.ts`), key-binding JWT (UT-007) | UT-005, UT-007                             |
-| NFT-018 | NFR-018 | 0 plaintext passwords, 0 plaintext API keys                                               | 0; passwords are bcrypt at cost 12, keys are SHA-256 hex                                                              | UT-035, UT-040, `api-key-security.test.ts` |
-| NFT-019 | NFR-019 | First 60 of 120 requests in a minute accepted, the rest rejected                          | 60 accepted, 61st rejected with 429 and `Retry-After`; per provider                                                   | `api-key-security.test.ts`                 |
-| NFT-021 | NFR-021 | A test issuer works after one registry entry, 0 code changes                              | 0 code changes; the entry alone resolves the endpoint and key                                                         | FT-007, FR-004 re-verification             |
-| NFT-023 | NFR-023 | At least 70% statement coverage of the backend business logic                             | **79.5%**                                                                                                             | §7 below                                   |
+`scripts/nft/` holds one runnable script per timed case, as
+`docs/ROADMAP_100.md` §4 Phase 7 asks. Each writes a CSV of raw timings and a
+JSON summary into `docs/evidence/nft/`; `scripts/nft/run-all.sh` also writes
+the combined `docs/evidence/nft/RESULTS.md`.
 
-**Not executed (19)** — the remaining Sprint 4 task, with what each needs:
+Run of 2026-12-04, against the running stack on this machine:
 
-| Case                               | Needs                                                                                                                                |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| NFT-001, NFT-009, NFT-025          | 100 and 50 timed cycles over 4G with a load generator                                                                                |
-| NFT-002, NFT-007, NFT-008, NFT-020 | Timings on the target Android device, some over 4G                                                                                   |
-| NFT-003                            | Error injection at issuance, generation and transmission, with the logs inspected (DEF-003 already shows two paths that log nothing) |
-| NFT-004, NFT-005, NFT-006          | At least 3 to 5 testers                                                                                                              |
-| NFT-011                            | 20 proofs inspected for the nonce (UT-003 covers one; the replay half is done)                                                       |
-| NFT-014, NFT-016, NFT-017          | A physical device and the Keystore API                                                                                               |
-| NFT-022                            | A route-by-route comparison of §5.3 with the server's route list                                                                     |
-| NFT-024                            | Chrome, Firefox and Edge at 360, 768 and 1920 px                                                                                     |
-| NFT-026                            | A contrast checker on every screen                                                                                                   |
-| NFT-027                            | The Nginx TLS deployment and a TLS test client                                                                                       |
+| Case | NFR | Target | Observed | Status |
+| --- | --- | --- | --- | --- |
+| NFT-001 | NFR-001 | ≥98% of 100 cycles complete | **100%** — 100/100, 0 internal failures, cycle p95 95 ms | PASS |
+| NFT-007 | NFR-007 | ≥95% of notifications within 3 s | **100%** within 3 s, p95 53 ms over 50 relays | PASS |
+| NFT-008 | NFR-008 | ≥95% of proof generations ≤ 2 s | **100%** within 2 s, phone holder p95 2.7 ms over 50 | PASS |
+| NFT-009 | NFR-009 | ≥95% of cycles ≤ 10 s | **100%** within 10 s, p95 41 ms over 50 cycles | PASS |
+| NFT-019 | NFR-019 | First 60 of 120 accepted, rest rejected | **60 accepted, 60 rejected**, first rejection at request 61, in 0.6 s | PASS |
+| NFT-025 | NFR-025 | NFR-007 and NFR-009 hold at 50 concurrent | **50/50 completed**, NFR-007 100% (p95 304 ms), NFR-009 100% (p95 381 ms), 66.9 cycles/s | PASS |
 
----
+Three of these deserve a sentence, because the number alone would mislead.
+
+- **NFT-019 is fully conforming and exact.** NFR-019 names no device and no
+  network condition, so this machine is the specified environment. The limiter
+  accepted exactly 60 and refused exactly 60, with the first refusal at request
+  61 and `Retry-After` on every refusal. A second provider was unaffected at
+  its own limit, and an unknown key was refused with 401 before the limiter
+  counted anything.
+- **NFT-008 measures the cryptography, not the handset.** It times ALG-001 in
+  both holder implementations, including the pure-JS one the phone actually
+  runs (`apps/mobile/src/crypto/holder.ts`, compiled in memory). It excludes
+  the Android Keystore signature and the fingerprint prompt, which dominate the
+  figure on a device. 2.7 ms against a 2 s budget is the software floor — it
+  says the cryptography is not the risk, not that the requirement is met.
+- **NFT-007's margin is thinner than it looks.** FCM needs a Firebase project
+  this deployment does not have, so the phone learns of a request by polling
+  API-034 every 3 s. The 53 ms measured here is the backend's hop only; the
+  delivery mechanism itself has a 3 s period against a 3 s target. Expect the
+  panel to ask, and answer with the polling interval.
+
+NFT-007, 008, 009 and 025 are therefore **indicative**. The conforming re-run
+over 4G with the handset is step B of
+`docs/evidence/nft/MANUAL-CHECKLIST.md`.
+
+### 5.2 Already executed by the Jest plan (7 cases)
+
+These targets are asserted exactly by a case of the §6.1–6.4 run, with nothing
+timed on hardware:
+
+| Case | NFR | Target | Observed | Evidence |
+| --- | --- | --- | --- | --- |
+| NFT-010 | NFR-010 | 0 claim values after 20 verifications | 0 | BRT-036 |
+| NFT-012 | NFR-012 | Timestamp present; 59 s accepted, 61 s rejected | 60 s accepted, 61 s rejected | UT-003, UT-011 |
+| NFT-013 | NFR-013 | 100% of revoked proofs rejected | 100% | UT-013, BRT-007 |
+| NFT-015 | NFR-015 | 100% of one-byte-altered proofs fail | 100% across all three parts | UT-005, UT-007, `verification-flow.test.ts` |
+| NFT-018 | NFR-018 | 0 plaintext passwords, 0 plaintext API keys | 0 | UT-035, UT-040, `api-key-security.test.ts` |
+| NFT-021 | NFR-021 | A test issuer works after one registry entry | 0 code changes | FT-007, FR-004 re-verification |
+| NFT-023 | NFR-023 | ≥70% statement coverage of the business logic | **79.5%** | §7 below |
+
+### 5.3 Not executed (14 cases)
+
+Every one has its exact command or step in
+`docs/evidence/nft/MANUAL-CHECKLIST.md`.
+
+| Group | Cases | Needs |
+| --- | --- | --- |
+| Physical device | NFT-002, 014, 016, 017 | The handset and an arm64 APK: Keystore attributes and export attempt, app storage inspection, failed and cancelled authentication, error within 5 s |
+| Device + 4G | NFT-007, 009 (conforming re-run) | The handset on 4G, handset clock against the backend's |
+| Testers | NFT-004, 005, 006, 026 | 5 people, about 30 minutes, plus a contrast checker |
+| Doable now | NFT-003, 011, 020, 022, 027 | A terminal only. NFT-003 is expected to fail as it stands — DEF-003 records that two refusal paths write no audit row |
+
+NFT-003, NFT-022 and NFT-027 are the quickest remaining wins: none needs the
+phone or testers.
+
 
 ## 6. Sprint 4 re-verification — SRS §4.7.2
 
@@ -315,6 +368,11 @@ npm test --workspace=services/backend -- src/__tests__/srs/brt.test.ts
 npm test --workspace=services/backend -- src/__tests__/srs/it.test.ts
 npm test --workspace=services/backend -- src/__tests__/srs/sprint4.test.ts
 
+# The scripted non-functional measurements (SRS §6.5).
+bash scripts/nft/run-all.sh            # all six, full sample sizes
+bash scripts/nft/run-all.sh --quick    # reduced samples, smoke check
+node scripts/nft/nft-019.mjs           # one at a time
+
 # The NFR-023 coverage report.
 cd services/backend && NODE_OPTIONS=--experimental-vm-modules npx jest --runInBand --coverage \
   --collectCoverageFrom='src/services/**/*.ts' \
@@ -340,7 +398,11 @@ cd services/backend && NODE_OPTIONS=--experimental-vm-modules npx jest --runInBa
 | `services/backend/src/__tests__/srs/it.test.ts`      | IT-001 to IT-009, IT-014 to IT-016                                                                                                                                                                |
 | `services/backend/src/__tests__/srs/sprint4.test.ts` | The five named re-verifications and the High-requirement traceability check                                                                                                                       |
 | `docs/evidence/coverage/`                            | The HTML and JSON coverage report for NFR-023                                                                                                                                                     |
+| `scripts/nft/`                                       | One runnable script per timed non-functional case, plus `run-all.sh` and a README                                                                                                                 |
+| `docs/evidence/nft/`                                 | Raw timings (CSV), per-case summaries (JSON), the combined `RESULTS.md`, and `MANUAL-CHECKLIST.md` for the manual cases                                                                            |
 
 `services/backend/jest.config.cjs` gained one line: `harness.ts` is in
-`testPathIgnorePatterns` so Jest does not collect it as a suite. No application
-code was changed in this session.
+`testPathIgnorePatterns` so Jest does not collect it as a suite. **No
+application code was changed** — this run executed the plan and measured the
+targets; it fixed nothing. The defects it found are in
+`docs/evidence/defect-log.md`.

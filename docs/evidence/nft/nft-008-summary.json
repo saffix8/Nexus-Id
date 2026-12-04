@@ -1,0 +1,33 @@
+{
+  "test_case": "NFT-008",
+  "requirement": "NFR-008",
+  "target": "At least 95% of proof generations take at most 2 s",
+  "observed": "100.0% within 2 s — apps/mobile holder p95 2.7 ms over 50 generations",
+  "status": "PASS",
+  "caveat": "Cryptography only, on this machine. The Android Keystore signature and the fingerprint prompt are NOT included and dominate the figure on a handset. This is the software floor; time the full path on the device — see MANUAL-CHECKLIST.md.",
+  "measured_at": "2026-12-04T20:56:21.373Z",
+  "api": "http://localhost:4000/api/v1",
+  "generations": 50,
+  "within_2s_pct": 100,
+  "shared_holder_ms": {
+    "n": 50,
+    "min": 1.9728000000000065,
+    "p50": 2.3488040000002,
+    "p95": 3.197272000000112,
+    "p99": 7.560039999999844,
+    "max": 7.560039999999844,
+    "mean": 2.51333908000001
+  },
+  "mobile_holder_ms": {
+    "n": 50,
+    "min": 1.7854540000000725,
+    "p50": 2.015138999999863,
+    "p95": 2.6944189999999253,
+    "p99": 4.223137999999835,
+    "max": 4.223137999999835,
+    "mean": 2.1641995599999926
+  },
+  "mobile_holder_skipped": null,
+  "conforming": false,
+  "conformance_note": "NFR-008 is 'on the target device, from successful authentication to the signed proof'. This run excludes Keystore signing and the biometric prompt. Indicative only."
+}

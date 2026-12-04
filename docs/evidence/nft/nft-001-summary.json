@@ -1,0 +1,26 @@
+{
+  "test_case": "NFT-001",
+  "requirement": "NFR-001",
+  "target": "At least 98% of cycles complete",
+  "observed": "100.0% (100/100 completed, 0 internal failures)",
+  "status": "PASS",
+  "caveat": "Run on localhost against the development deployment, not over 4G. NFR-001 sets no network condition, so this is the stated environment.",
+  "measured_at": "2026-12-04T20:55:24.925Z",
+  "api": "http://localhost:4000/api/v1",
+  "cycles": 100,
+  "completed": 100,
+  "internal_failures": 0,
+  "rate_limit_refusals": 0,
+  "completion_rate_pct": 100,
+  "cycle_ms": {
+    "n": 100,
+    "min": 47,
+    "p50": 64.2,
+    "p95": 95.3,
+    "p99": 132.1,
+    "max": 184,
+    "mean": 68.63700000000003
+  },
+  "share_within_10s_pct": 100,
+  "failures": []
+}

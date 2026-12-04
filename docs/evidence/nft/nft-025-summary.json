@@ -1,0 +1,38 @@
+{
+  "test_case": "NFT-025",
+  "requirement": "NFR-025",
+  "target": "With 50 concurrent sessions, NFR-007 (95% within 3 s) and NFR-009 (95% within 10 s) are still met",
+  "observed": "50/50 completed; NFR-007 100.0% within 3 s (p95 304 ms), NFR-009 100.0% within 10 s (p95 381 ms)",
+  "status": "PASS",
+  "caveat": "Localhost, software signer, one backend process. The relative result — the targets hold under 50-way concurrency — is the point; the absolute figures are not the 4G-and-device numbers NFR-007 and NFR-009 specify.",
+  "measured_at": "2026-12-04T20:58:11.639Z",
+  "api": "http://localhost:4000/api/v1",
+  "concurrent": 50,
+  "completed": 50,
+  "failures": 0,
+  "wall_clock_ms": 747.1,
+  "throughput_cycles_per_s": 66.93,
+  "nfr_007_within_3s_pct": 100,
+  "nfr_009_within_10s_pct": 100,
+  "delivery_ms": {
+    "n": 50,
+    "min": 206.7584229999993,
+    "p50": 252.67317800000455,
+    "p95": 304.3037620000032,
+    "p99": 310.04800599999726,
+    "max": 310.04800599999726,
+    "mean": 258.40784494000064
+  },
+  "cycle_ms": {
+    "n": 50,
+    "min": 181.58025500000076,
+    "p50": 327.3465290000022,
+    "p95": 380.5932629999952,
+    "p99": 385.14764200000354,
+    "max": 385.14764200000354,
+    "mean": 314.52566588
+  },
+  "failure_reasons": [],
+  "conforming": false,
+  "conformance_note": "The load shape is as specified (50 concurrent sessions); the network and the signer are not."
+}

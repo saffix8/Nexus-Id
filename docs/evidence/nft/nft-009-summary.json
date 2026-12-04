@@ -1,0 +1,34 @@
+{
+  "test_case": "NFT-009",
+  "requirement": "NFR-009",
+  "target": "At least 95% of cycles take at most 10 s",
+  "observed": "100.0% within 10 s (p95 41 ms over 50 cycles)",
+  "status": "PASS",
+  "caveat": "Localhost, and the proof is built by the shared holder rather than signed by the Android Keystore. Re-run over 4G with the phone for the conforming figure — see MANUAL-CHECKLIST.md.",
+  "measured_at": "2026-12-04T20:57:16.213Z",
+  "api": "http://localhost:4000/api/v1",
+  "cycles": 50,
+  "timed": 50,
+  "failures": 0,
+  "within_10s_pct": 100,
+  "approval_to_outcome_ms": {
+    "n": 50,
+    "min": 24.426006999998208,
+    "p50": 28.961499999999432,
+    "p95": 41.4188009999998,
+    "p99": 48.808891000000585,
+    "max": 48.808891000000585,
+    "mean": 30.612577559999686
+  },
+  "whole_cycle_ms": {
+    "n": 50,
+    "min": 43.71751199999926,
+    "p50": 63.52866599999834,
+    "p95": 83.38286300000254,
+    "p99": 109.17923700000028,
+    "max": 109.17923700000028,
+    "mean": 65.22601753999977
+  },
+  "conforming": false,
+  "conformance_note": "NFR-009 specifies 4G and the device. This run is localhost with a software signer. Indicative only."
+}

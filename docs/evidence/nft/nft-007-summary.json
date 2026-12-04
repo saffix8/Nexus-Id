@@ -1,0 +1,26 @@
+{
+  "test_case": "NFT-007",
+  "requirement": "NFR-007",
+  "target": "At least 95% of notifications arrive within 3 s",
+  "observed": "100.0% within 3 s (p95 53 ms over 50 relays)",
+  "status": "PASS",
+  "caveat": "Backend hops only, on localhost: relay accepted → readable by the device (API-034), which is this deployment's delivery path because FCM is not configured. The handset-clock measurement over 4G still needs the physical device — see MANUAL-CHECKLIST.md.",
+  "measured_at": "2026-12-04T20:56:19.722Z",
+  "api": "http://localhost:4000/api/v1",
+  "requests": 50,
+  "delivered": 50,
+  "failures": 0,
+  "push_dispatched": 0,
+  "within_3s_pct": 100,
+  "delivery_ms": {
+    "n": 50,
+    "min": 17.452800999999454,
+    "p50": 24.443932999995013,
+    "p95": 53.31590599999981,
+    "p99": 63.44682399999874,
+    "max": 63.44682399999874,
+    "mean": 29.237644579999834
+  },
+  "conforming": false,
+  "conformance_note": "NFR-007 specifies 4G and the device's own timestamp; this run is localhost and the backend's. Indicative only."
+}

@@ -16,6 +16,13 @@ import type {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
+/**
+ * Request IDs this poll has already reported, so the NFR-007 marker is emitted
+ * once per request rather than on every poll tick. Measurement only — nothing
+ * in the app reads it.
+ */
+const nftArrived = new Set<string>();
+
 const BASE_URL = (process.env.API_URL ?? 'http://10.0.2.2:4000/api/v1').replace(
   /\/$/,
   '',
@@ -360,10 +367,22 @@ class ApiService {
 
   /** Requests routed to this user that await approval (UC-004). */
   async getPendingRequests(): Promise<PendingRequestDTO[]> {
-    return this.request<PendingRequestDTO[]>({
+    const rows = await this.request<PendingRequestDTO[]>({
       method: 'GET',
       url: '/verification/pending',
     });
+    // NFR-007 measurement marker (scripts/nft/logcat.mjs): one line the first
+    // time this poll sees a request, carrying no claim value. See
+    // docs/evidence/MANUAL_NFT.md § "Device markers".
+    for (const row of rows) {
+      if (!nftArrived.has(row.requestId)) {
+        nftArrived.add(row.requestId);
+        console.log(
+          `NEXUSID_NFT ev=arrive sid=${row.requestId} t=${Date.now()}`,
+        );
+      }
+    }
+    return rows;
   }
 
   /** API-038 history, newest first. */

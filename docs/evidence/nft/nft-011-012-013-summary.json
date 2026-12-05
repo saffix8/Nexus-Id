@@ -1,0 +1,124 @@
+{
+  "test_case": "NFT-011-012-013",
+  "requirement": "NFR-011, NFR-012, NFR-013",
+  "target": "Every proof carries a nonce and a timestamp; a replayed proof is rejected; a 59 s proof is accepted and a 61 s proof is rejected; a proof for a revoked credential is rejected",
+  "observed": "NFT-011 PASS (5/5 checks passed); NFT-012 PASS (3/3 checks passed); NFT-013 PASS (3/3 checks passed)",
+  "status": "PASS",
+  "caveat": "NFR-013 also covers a revoked DEVICE KEY, which only the FR-037 recovery flow adds to the registry; that half is covered by UT-013 and is listed in docs/evidence/MANUAL_NFT.md. The proofs here are built by the shared holder rather than signed by the Android Keystore, which does not affect any of these three rejections.",
+  "measured_at": "2026-12-05T11:18:55.293Z",
+  "api": "http://localhost:4000/api/v1",
+  "cases": {
+    "NFT-011": {
+      "status": "PASS",
+      "checks": 5
+    },
+    "NFT-012": {
+      "status": "PASS",
+      "checks": 3
+    },
+    "NFT-013": {
+      "status": "PASS",
+      "checks": 3
+    }
+  },
+  "proofs_inspected": 20,
+  "nonce_present": 20,
+  "timestamp_present": 20,
+  "young_age_s": 59.2,
+  "old_age_s": 61.18,
+  "revoked_credential_jti": "ba047654-dc6a-4d5f-8111-d4fcb53f69c4",
+  "revocation_to_rejection_ms": 33,
+  "conforming": true,
+  "conformance_note": "NFR-011, NFR-012 and NFR-013 set no network or device condition — each is a rejection ALG-002 makes from the proof's own nonce and timestamp and from the revocation registry. Measured against the running deployment over real HTTP.",
+  "checks": [
+    {
+      "test_case": "NFT-011",
+      "step": "the nonce is in every proof",
+      "expected": "20/20 key-binding payloads carry the nonce",
+      "observed": "20/20 carry it, 20/20 carry exactly the requested nonce",
+      "result": "PASS"
+    },
+    {
+      "test_case": "NFT-012",
+      "step": "the timestamp is in every proof",
+      "expected": "20/20 key-binding payloads carry iat",
+      "observed": "20/20 carry it",
+      "result": "PASS"
+    },
+    {
+      "test_case": "NFT-011",
+      "step": "the proof is accepted once",
+      "expected": "HTTP 200 and a VERIFIED outcome",
+      "observed": "HTTP 200",
+      "result": "PASS",
+      "session": "80709aec-e339-47de-9168-a237f73aebd8"
+    },
+    {
+      "test_case": "NFT-011",
+      "step": "the same proof replayed into the same session",
+      "expected": "rejected — the session is closed and its nonce cannot be used again",
+      "observed": "HTTP 400 SESSION_CLOSED",
+      "result": "PASS",
+      "session": "80709aec-e339-47de-9168-a237f73aebd8"
+    },
+    {
+      "test_case": "NFT-011",
+      "step": "the captured proof replayed into a new session",
+      "expected": "rejected — NONCE_MISMATCH",
+      "observed": "HTTP 400 NONCE_MISMATCH",
+      "result": "PASS",
+      "session": "811b64cb-8596-4c90-b11a-62d6f0758f6d"
+    },
+    {
+      "test_case": "NFT-011",
+      "step": "the replay left the first outcome untouched",
+      "expected": "the first session still reads VERIFIED",
+      "observed": "outcome VERIFIED",
+      "result": "PASS",
+      "session": "80709aec-e339-47de-9168-a237f73aebd8"
+    },
+    {
+      "test_case": "NFT-012",
+      "step": "a proof aged 59 s",
+      "expected": "accepted — HTTP 200, inside the 60 s window",
+      "observed": "HTTP 200  at an age of 59.20 s",
+      "result": "PASS",
+      "measured_age_s": "59.20",
+      "session": "fb8c771a-50ec-4327-b93d-bc75fe579a0f"
+    },
+    {
+      "test_case": "NFT-012",
+      "step": "a proof aged 61 s",
+      "expected": "rejected — PROOF_TOO_OLD",
+      "observed": "HTTP 400 PROOF_TOO_OLD at an age of 61.18 s",
+      "result": "PASS",
+      "measured_age_s": "61.18",
+      "session": "af827ef9-33d2-452c-8de3-f74435ab38a7"
+    },
+    {
+      "test_case": "NFT-013",
+      "step": "the credential is added to the revocation registry",
+      "expected": "HTTP 200 and a revoked_at time (API-016, FR-013)",
+      "observed": "HTTP 200 2026-12-05T11:18:55.226Z",
+      "result": "PASS",
+      "credential_jti": "ba047654-dc6a-4d5f-8111-d4fcb53f69c4"
+    },
+    {
+      "test_case": "NFT-013",
+      "step": "a proof for the revoked credential",
+      "expected": "rejected — REVOKED",
+      "observed": "HTTP 400 REVOKED 33 ms after the entry was added",
+      "result": "PASS",
+      "session": "7801cc97-2765-4fe9-a323-114aabd9524b",
+      "rejected_after_ms": 33
+    },
+    {
+      "test_case": "NFT-013",
+      "step": "a proof built after the revocation",
+      "expected": "rejected — REVOKED",
+      "observed": "HTTP 400 REVOKED",
+      "result": "PASS",
+      "session": "528e632c-9fd7-4948-b737-8455f4d75122"
+    }
+  ]
+}

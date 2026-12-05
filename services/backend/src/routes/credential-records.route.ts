@@ -25,6 +25,7 @@ import {
 } from "../services/credentials.service.js";
 import { success, failure } from "../lib/response.js";
 import { recoveryService } from "../services/recovery.service.js";
+import { ISSUER_CATEGORIES } from "../lib/issuer-category.js";
 
 const router = Router();
 router.use(verifyJWT);
@@ -45,7 +46,7 @@ const RegisterRecordSchema = z
   .object({
     credential_id: z.string().uuid("credential_id must be a UUID"),
     issuer_id: z.string().min(1).max(200),
-    category: z.enum(["identity", "education", "enrollment", "employment"]),
+    category: z.enum(ISSUER_CATEGORIES),
     expires_at: z
       .string()
       .refine((v) => !Number.isNaN(Date.parse(v)), "expires_at must be an ISO time"),

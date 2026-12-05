@@ -1,5 +1,28 @@
 # Manual non-functional checklist — SRS §6.5
 
+> **Start with [`../MANUAL_NFT.md`](../MANUAL_NFT.md).** It supersedes this file
+> for NFR-010, NFR-014, NFR-016, NFR-017, NFR-018, NFR-004/005/006, NFR-026,
+> NFR-021, NFR-022 and CI-002, with corrected commands — several commands below
+> do not do what they claim. Known-wrong here, fixed there:
+>
+> - `adb logcat -s NexusID:V` returns **nothing**: no code logs under a
+>   `NexusID` tag. React Native's `console.log` lands under `ReactNativeJS`.
+> - The NFT-022 route grep finds **7 of 58** routes, and the SRS-side grep finds
+>   **0**. Use `node scripts/nft/list-routes.mjs --compare`.
+> - The NFT-027 `openssl -tls1_1` check records OpenSSL 3's own client refusal
+>   as if it were the server's — a false pass.
+> - NFT-016's `shared_prefs/*.xml` grep looks in the wrong place: AsyncStorage
+>   is a SQLite database (`databases/RKStorage`).
+> - NFT-021 is listed as already executed in Jest; it in fact **failed** until
+>   2026-12-05 — registry-only issuers were rejected with 422
+>   CATEGORY_MISMATCH, and then with 400 WRONG_ISSUER at verification. Both
+>   gates now read `issuer_registry.category`; it is scripted and passing:
+>   `bash scripts/nft/nft-021-registry.sh`.
+>
+> What is still only here: **NFT-002** (an error reaches the user within 5 s),
+> **NFT-003** (error logging, blocked by DEF-003) and **NFT-020** (revocation
+> notice within 10 s), plus the 4G re-run notes in group B.
+
 The cases no script can cover, each with the exact command or step. Record the
 observed result in SRS Table 6.11 as you go.
 

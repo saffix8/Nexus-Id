@@ -154,6 +154,7 @@ beforeAll(async () => {
     data: {
       issuerId: "nadra.gov.pk",
       name: "NADRA Pakistan",
+      category: "identity",
       jwksUrl: "http://localhost:4001/.well-known/jwks.json",
       publicKey: nadraKeys.publicKey,
     },

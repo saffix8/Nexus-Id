@@ -2,10 +2,10 @@
   "test_case": "NFT-009",
   "requirement": "NFR-009",
   "target": "At least 95% of cycles take at most 10 s",
-  "observed": "100.0% within 10 s (p95 41 ms over 50 cycles)",
+  "observed": "100.0% within 10 s (p95 42 ms over 50 cycles)",
   "status": "PASS",
-  "caveat": "Localhost, and the proof is built by the shared holder rather than signed by the Android Keystore. Re-run over 4G with the phone for the conforming figure — see MANUAL-CHECKLIST.md.",
-  "measured_at": "2026-12-04T20:57:16.213Z",
+  "caveat": "Localhost, and the proof is built by the shared holder rather than signed by the Android Keystore. For the conforming figure run with --device and the phone on 4G — see docs/evidence/MANUAL_NFT.md.",
+  "measured_at": "2026-12-05T11:17:30.987Z",
   "api": "http://localhost:4000/api/v1",
   "cycles": 50,
   "timed": 50,
@@ -13,21 +13,21 @@
   "within_10s_pct": 100,
   "approval_to_outcome_ms": {
     "n": 50,
-    "min": 24.426006999998208,
-    "p50": 28.961499999999432,
-    "p95": 41.4188009999998,
-    "p99": 48.808891000000585,
-    "max": 48.808891000000585,
-    "mean": 30.612577559999686
+    "min": 25.079063000001042,
+    "p50": 28.219355000001087,
+    "p95": 42.034570999996504,
+    "p99": 72.24029799999698,
+    "max": 72.24029799999698,
+    "mean": 30.98787909999999
   },
   "whole_cycle_ms": {
     "n": 50,
-    "min": 43.71751199999926,
-    "p50": 63.52866599999834,
-    "p95": 83.38286300000254,
-    "p99": 109.17923700000028,
-    "max": 109.17923700000028,
-    "mean": 65.22601753999977
+    "min": 53.10834199999954,
+    "p50": 64.23828599999979,
+    "p95": 98.01706999999442,
+    "p99": 116.88712200000009,
+    "max": 116.88712200000009,
+    "mean": 67.25494873999936
   },
   "conforming": false,
   "conformance_note": "NFR-009 specifies 4G and the device. This run is localhost with a software signer. Indicative only."

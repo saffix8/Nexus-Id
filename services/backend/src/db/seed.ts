@@ -21,6 +21,7 @@ async function seedIssuerRegistry(): Promise<void> {
   const issuers = [
     {
       issuer_id: 'nadra.gov.pk',
+      category: 'identity',
       name: 'NADRA Pakistan',
       jwks_url: 'http://localhost:4001/.well-known/jwks.json',
       public_key: PLACEHOLDER_PUBLIC_KEY,
@@ -28,6 +29,7 @@ async function seedIssuerRegistry(): Promise<void> {
     },
     {
       issuer_id: 'hec.gov.pk',
+      category: 'education',
       name: 'Higher Education Commission',
       jwks_url: 'http://localhost:4002/.well-known/jwks.json',
       public_key: PLACEHOLDER_PUBLIC_KEY,
@@ -35,6 +37,7 @@ async function seedIssuerRegistry(): Promise<void> {
     },
     {
       issuer_id: 'au.edu.pk',
+      category: 'enrollment',
       name: 'Air University',
       jwks_url: 'http://localhost:4003/.well-known/jwks.json',
       public_key: PLACEHOLDER_PUBLIC_KEY,
@@ -42,6 +45,7 @@ async function seedIssuerRegistry(): Promise<void> {
     },
     {
       issuer_id: 'linkedin.com',
+      category: 'employment',
       name: 'LinkedIn',
       jwks_url: 'http://localhost:4004/.well-known/jwks.json',
       public_key: PLACEHOLDER_PUBLIC_KEY,
@@ -56,12 +60,14 @@ async function seedIssuerRegistry(): Promise<void> {
         id: randomUUID(),
         issuerId: issuer.issuer_id,
         name: issuer.name,
+        category: issuer.category,
         jwksUrl: issuer.jwks_url,
         publicKey: issuer.public_key,
         active: issuer.active,
       },
       update: {
         name: issuer.name,
+        category: issuer.category,
         jwksUrl: issuer.jwks_url,
         active: issuer.active,
         // NOTE: public_key is intentionally NOT updated here.

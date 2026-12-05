@@ -27,6 +27,10 @@ if [[ $QUICK -eq 1 ]]; then
   ARGS_009="--cycles=10 --rpm=600"
   ARGS_019=""
   ARGS_025="--concurrent=10"
+  # The age cases are wall-clock: a quick run shortens the window it probes.
+  ARGS_011="--inspect=5 --young=2 --old=61"
+  ARGS_010="--cycles=5"
+  ARGS_021=""
 else
   ARGS_001="--cycles=100"
   ARGS_007="--requests=50"
@@ -34,9 +38,12 @@ else
   ARGS_009="--cycles=50"
   ARGS_019=""
   ARGS_025="--concurrent=50"
+  ARGS_011="--inspect=20 --young=59 --old=61"
+  ARGS_010="--cycles=20"
+  ARGS_021=""
 fi
 
-declare -a IDS=(NFT-001 NFT-007 NFT-008 NFT-009 NFT-019 NFT-025)
+declare -a IDS=(NFT-001 NFT-007 NFT-008 NFT-009 NFT-010 NFT-011-012-013 NFT-019 NFT-021 NFT-025)
 declare -a STATUSES=()
 
 printf '\n\033[1mNexusID — scripted non-functional measurements (SRS §6.5)\033[0m\n'
@@ -61,7 +68,10 @@ run_one NFT-001 nft-001.mjs "$ARGS_001"
 run_one NFT-007 nft-007.mjs "$ARGS_007"
 run_one NFT-008 nft-008.mjs "$ARGS_008"
 run_one NFT-009 nft-009.mjs "$ARGS_009"
+run_one NFT-010 nft-010-outcomes.mjs "$ARGS_010"
+run_one NFT-011-012-013 nft-011-012-013.mjs "$ARGS_011"
 run_one NFT-019 nft-019.mjs "$ARGS_019"
+run_one NFT-021 nft-021-registry-issuer.mjs "$ARGS_021"
 run_one NFT-025 nft-025.mjs "$ARGS_025"
 
 # ── Combined table, for pasting into SRS Table 6.11 ──────────────────────────
@@ -107,6 +117,6 @@ for s in "${STATUSES[@]}"; do
   esac
 done
 
-printf '\n  Manual cases that no script can cover: %s\n' "docs/evidence/nft/MANUAL-CHECKLIST.md"
+printf '\n  Manual cases that no script can cover: %s\n' "docs/evidence/MANUAL_NFT.md"
 printf '\n'
 exit $((fails > 0 ? 1 : 0))

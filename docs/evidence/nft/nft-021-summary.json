@@ -1,0 +1,55 @@
+{
+  "test_case": "NFT-021",
+  "requirement": "NFR-021",
+  "target": "0 code changes, and the new issuer's credentials accepted after one registry entry",
+  "observed": "6/6 checks passed — 'test.example.pk' was added by one INSERT and its credential verified",
+  "status": "PASS",
+  "caveat": "The issuer is added by a single INSERT into issuer_registry and nothing else; the credential is signed by a key generated in this script, so the issuer identity is genuinely new. It runs as a simulated issuer rather than a separate service on its own port, which ADR-002 allows. BR-010 is still enforced, now by the registry's category rather than by a hardcoded issuer per predicate.",
+  "measured_at": "2026-12-05T11:18:59.679Z",
+  "api": "http://localhost:4000/api/v1",
+  "issuer": "test.example.pk",
+  "category": "education",
+  "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+  "credential_jti": "60d3ccf5-bc72-417a-b94e-0d4ff7394774",
+  "code_changes": 0,
+  "checks": [
+    {
+      "step": "the issuer is in the registry, added by SQL alone",
+      "expected": "one row with category 'education'",
+      "observed": "category 'education'",
+      "result": "PASS"
+    },
+    {
+      "step": "the new issuer signs a credential carrying the predicate",
+      "expected": "an SD-JWT with iss 'test.example.pk' and DEGREE_BACHELOR_OR_HIGHER disclosable",
+      "observed": "iss 'test.example.pk', disclosures: DEGREE_BACHELOR_OR_HIGHER, awarding_body",
+      "result": "PASS"
+    },
+    {
+      "step": "API-014 accepts a record for the new issuer",
+      "expected": "HTTP 201 (it used to be 422 CATEGORY_MISMATCH)",
+      "observed": "HTTP 201",
+      "result": "PASS"
+    },
+    {
+      "step": "ALG-002 accepts the proof",
+      "expected": "HTTP 200 (it used to be 400 WRONG_ISSUER)",
+      "observed": "HTTP 200",
+      "result": "PASS"
+    },
+    {
+      "step": "the recorded outcome is VERIFIED",
+      "expected": "VERIFIED, with the new issuer named",
+      "observed": "VERIFIED, issuer 'test.example.pk'",
+      "result": "PASS"
+    },
+    {
+      "step": "an education issuer still cannot vouch for an identity predicate",
+      "expected": "rejected with WRONG_ISSUER — BR-010 still enforced, by category now",
+      "observed": "HTTP 400 WRONG_ISSUER",
+      "result": "PASS"
+    }
+  ],
+  "conforming": true,
+  "conformance_note": "NFR-021 sets no network or device condition. Measured against the running deployment over real HTTP."
+}

@@ -126,6 +126,8 @@ export interface IssuerRegistryEntry {
   id: string;
   issuer_id: string;
   name: string;
+  /** Attribute category this issuer signs (BR-010). */
+  category: 'identity' | 'education' | 'enrollment' | 'employment';
   jwks_url: string;
   public_key: string;
   active: boolean;

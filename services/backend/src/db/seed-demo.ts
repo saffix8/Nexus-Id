@@ -35,10 +35,10 @@ export const SHOP_A = {
 } as const;
 
 const ISSUERS = [
-  { issuerId: "nadra.gov.pk", name: "NADRA Pakistan", port: 4001 },
-  { issuerId: "hec.gov.pk", name: "Higher Education Commission", port: 4002 },
-  { issuerId: "au.edu.pk", name: "Air University", port: 4003 },
-  { issuerId: "linkedin.com", name: "LinkedIn", port: 4004 },
+  { issuerId: "nadra.gov.pk", name: "NADRA Pakistan", category: "identity", port: 4001 },
+  { issuerId: "hec.gov.pk", name: "Higher Education Commission", category: "education", port: 4002 },
+  { issuerId: "au.edu.pk", name: "Air University", category: "enrollment", port: 4003 },
+  { issuerId: "linkedin.com", name: "LinkedIn", category: "employment", port: 4004 },
 ] as const;
 
 const PLACEHOLDER_PUBLIC_KEY =
@@ -78,12 +78,14 @@ export async function seedIssuers(): Promise<void> {
       create: {
         issuerId: issuer.issuerId,
         name: issuer.name,
+        category: issuer.category,
         jwksUrl,
         publicKey: liveKey ?? PLACEHOLDER_PUBLIC_KEY,
         active: true,
       },
       update: {
         name: issuer.name,
+        category: issuer.category,
         jwksUrl,
         active: true,
         ...(liveKey ? { publicKey: liveKey } : {}),

@@ -418,12 +418,14 @@ beforeAll(async () => {
       {
         issuerId: NADRA,
         name: "NADRA Pakistan",
+        category: "identity",
         jwksUrl: `${issuers.identity.url}/.well-known/jwks.json`,
         publicKey: issuers.identity.keys.publicKey,
       },
       {
         issuerId: HEC,
         name: "Higher Education Commission",
+        category: "education",
         jwksUrl: `${issuers.education.url}/.well-known/jwks.json`,
         publicKey: issuers.education.keys.publicKey,
       },

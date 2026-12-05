@@ -1,0 +1,23 @@
+{
+  "test_case": "NFT-010",
+  "requirement": "NFR-010",
+  "target": "Zero claim values in the outcome responses, the database and the logs",
+  "observed": "0 claim values in 20 captured outcome bodies; fields returned: decidedAt, issuer, outcome, predicate, predicateLabel, status",
+  "status": "PASS",
+  "caveat": "This covers the RESPONSE bodies only. The database and the log halves of NFR-010 are the queries in docs/evidence/MANUAL_NFT.md §1, which this run's data is the input to.",
+  "measured_at": "2026-12-05T11:17:53.233Z",
+  "api": "http://localhost:4000/api/v1",
+  "captured": 20,
+  "failures": 0,
+  "claim_values_found": [],
+  "fields_in_data": [
+    "decidedAt",
+    "issuer",
+    "outcome",
+    "predicate",
+    "predicateLabel",
+    "status"
+  ],
+  "conforming": true,
+  "conformance_note": "NFR-010 sets no network or device condition. The bodies are the real API-031 responses from the running backend."
+}

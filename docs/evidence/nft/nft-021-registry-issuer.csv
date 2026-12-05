@@ -1,0 +1,7 @@
+step,expected,observed,result
+"the issuer is in the registry, added by SQL alone",one row with category 'education',category 'education',PASS
+the new issuer signs a credential carrying the predicate,an SD-JWT with iss 'test.example.pk' and DEGREE_BACHELOR_OR_HIGHER disclosable,"iss 'test.example.pk', disclosures: DEGREE_BACHELOR_OR_HIGHER, awarding_body",PASS
+API-014 accepts a record for the new issuer,HTTP 201 (it used to be 422 CATEGORY_MISMATCH),HTTP 201,PASS
+ALG-002 accepts the proof,HTTP 200 (it used to be 400 WRONG_ISSUER),HTTP 200,PASS
+the recorded outcome is VERIFIED,"VERIFIED, with the new issuer named","VERIFIED, issuer 'test.example.pk'",PASS
+an education issuer still cannot vouch for an identity predicate,"rejected with WRONG_ISSUER — BR-010 still enforced, by category now",HTTP 400 WRONG_ISSUER,PASS

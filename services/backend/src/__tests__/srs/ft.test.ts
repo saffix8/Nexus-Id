@@ -299,6 +299,7 @@ describe("MOD-1 Onboarding", () => {
       data: {
         issuerId: "test-issuer.srs",
         name: "Test Issuer",
+        category: "identity",
         jwksUrl: "http://localhost:4099/.well-known/jwks.json",
         publicKey: testKeys.publicKey,
       },

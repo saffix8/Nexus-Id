@@ -1,0 +1,363 @@
+{
+  "test_case": "NFT-010",
+  "requirement": "NFR-010",
+  "captured_at": "2026-12-05T11:17:53.232Z",
+  "cycles": 20,
+  "captured": 20,
+  "searched_for": [
+    "NFT Runner",
+    "b3ad6e33-3bca-4a39-8429-26d127ece644",
+    "a degree number matching /NFT-\\d{10,}/"
+  ],
+  "claim_values_found": [],
+  "fields_in_data": [
+    "decidedAt",
+    "issuer",
+    "outcome",
+    "predicate",
+    "predicateLabel",
+    "status"
+  ],
+  "outcomes": [
+    {
+      "cycle": 1,
+      "session_id": "3e369535-9b25-4b69-98c9-42f0a56b2001",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:32.429Z"
+        },
+        "timestamp": "2026-12-05T11:17:32.443Z"
+      }
+    },
+    {
+      "cycle": 2,
+      "session_id": "993e1ed5-a3dd-4604-a775-44bba4a6e6cf",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:33.543Z"
+        },
+        "timestamp": "2026-12-05T11:17:33.559Z"
+      }
+    },
+    {
+      "cycle": 3,
+      "session_id": "bb41f702-2bb1-4685-839f-fc44d86e2dfa",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:34.619Z"
+        },
+        "timestamp": "2026-12-05T11:17:34.635Z"
+      }
+    },
+    {
+      "cycle": 4,
+      "session_id": "29da8013-3789-493c-b718-4d4d5d7682e0",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:35.713Z"
+        },
+        "timestamp": "2026-12-05T11:17:35.728Z"
+      }
+    },
+    {
+      "cycle": 5,
+      "session_id": "33bf37c0-84ce-4993-96ef-13286c2db8de",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:36.823Z"
+        },
+        "timestamp": "2026-12-05T11:17:36.837Z"
+      }
+    },
+    {
+      "cycle": 6,
+      "session_id": "2616e049-554f-46bc-9951-487f2bc3ff73",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:37.904Z"
+        },
+        "timestamp": "2026-12-05T11:17:37.920Z"
+      }
+    },
+    {
+      "cycle": 7,
+      "session_id": "61e30608-1c86-487e-8256-9f147ba2d504",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:39.006Z"
+        },
+        "timestamp": "2026-12-05T11:17:39.021Z"
+      }
+    },
+    {
+      "cycle": 8,
+      "session_id": "d96e5644-0ba5-477e-9033-4116ffd490ef",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:40.084Z"
+        },
+        "timestamp": "2026-12-05T11:17:40.100Z"
+      }
+    },
+    {
+      "cycle": 9,
+      "session_id": "9d18e1ff-1c8d-44ff-bb31-aa05f2ff9df5",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:41.190Z"
+        },
+        "timestamp": "2026-12-05T11:17:41.205Z"
+      }
+    },
+    {
+      "cycle": 10,
+      "session_id": "e5b8d266-c940-4864-ae91-99ea09e9a808",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:42.285Z"
+        },
+        "timestamp": "2026-12-05T11:17:42.301Z"
+      }
+    },
+    {
+      "cycle": 11,
+      "session_id": "2c575e75-a758-43fd-9494-00adf274e8c0",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:43.380Z"
+        },
+        "timestamp": "2026-12-05T11:17:43.396Z"
+      }
+    },
+    {
+      "cycle": 12,
+      "session_id": "c4f3f59c-6226-43a1-94b9-2abb5eb90ea6",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:44.469Z"
+        },
+        "timestamp": "2026-12-05T11:17:44.486Z"
+      }
+    },
+    {
+      "cycle": 13,
+      "session_id": "429337f3-23a4-4787-a331-8194ac1298d5",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:45.565Z"
+        },
+        "timestamp": "2026-12-05T11:17:45.584Z"
+      }
+    },
+    {
+      "cycle": 14,
+      "session_id": "90a43cab-b267-4a80-9565-31ab95c5bc35",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:46.652Z"
+        },
+        "timestamp": "2026-12-05T11:17:46.665Z"
+      }
+    },
+    {
+      "cycle": 15,
+      "session_id": "dcf2b04b-6f9c-4bcc-915b-65fa3ef162ed",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:47.733Z"
+        },
+        "timestamp": "2026-12-05T11:17:47.749Z"
+      }
+    },
+    {
+      "cycle": 16,
+      "session_id": "46680c4f-3ba1-411a-acbc-7dc288d24690",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:48.841Z"
+        },
+        "timestamp": "2026-12-05T11:17:48.856Z"
+      }
+    },
+    {
+      "cycle": 17,
+      "session_id": "8a8d2671-cb2f-4162-96cf-e0a943bdc050",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:49.932Z"
+        },
+        "timestamp": "2026-12-05T11:17:49.946Z"
+      }
+    },
+    {
+      "cycle": 18,
+      "session_id": "b537191c-6d30-4739-9d3a-e22cc9d07d90",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:51.034Z"
+        },
+        "timestamp": "2026-12-05T11:17:51.049Z"
+      }
+    },
+    {
+      "cycle": 19,
+      "session_id": "0c913395-7259-4078-ae6a-4d4e536d9828",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:52.123Z"
+        },
+        "timestamp": "2026-12-05T11:17:52.139Z"
+      }
+    },
+    {
+      "cycle": 20,
+      "session_id": "1a0e4525-22d2-47ee-a396-8e2e5e006b2c",
+      "http_status": 200,
+      "body": {
+        "success": true,
+        "data": {
+          "status": "completed",
+          "outcome": "VERIFIED",
+          "predicate": "DEGREE_BACHELOR_OR_HIGHER",
+          "predicateLabel": "Bachelor's degree or higher",
+          "issuer": "hec.gov.pk",
+          "decidedAt": "2026-12-05T11:17:53.215Z"
+        },
+        "timestamp": "2026-12-05T11:17:53.230Z"
+      }
+    }
+  ]
+}

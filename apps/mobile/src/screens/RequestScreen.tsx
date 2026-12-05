@@ -89,6 +89,9 @@ export function RequestScreen({ route, navigation }: Props) {
     const userId = useAuthStore.getState().userId;
     if (!userId) return;
     setApproving(true);
+    // NFR-009 measurement marker — the moment of approval, which is where the
+    // NFR-009 window opens. See docs/evidence/MANUAL_NFT.md § "Device markers".
+    console.log(`NEXUSID_NFT ev=approve sid=${request.requestId} t=${Date.now()}`);
     try {
       // Step 1 (check) + step 2 (generate). Signing with the Keystore key opens
       // the fingerprint prompt — the in-app auth before approving (FR-015 → FR-021).

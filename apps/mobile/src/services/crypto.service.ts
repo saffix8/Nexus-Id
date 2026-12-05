@@ -124,12 +124,23 @@ class CryptoService {
         verifierId,
         nonce,
         sign: async input => {
+          // NFR-008 measurement markers. They carry the NONCE, not the request
+          // id, which is not in scope here — scripts/nft/nft-008.mjs joins the
+          // three signing marks on it. react-native-biometrics authenticates
+          // and signs in one native call, so these bracket both together.
+          // See docs/evidence/MANUAL_NFT.md § "Device markers".
+          const nftStarted = Date.now();
+          console.log(`NEXUSID_NFT ev=sign_start sid=${nonce} t=${nftStarted}`);
           try {
-            return await this.keystoreService.signData(
+            const signature = await this.keystoreService.signData(
               userId,
               input,
               promptMessage,
             );
+            console.log(
+              `NEXUSID_NFT ev=sign_done sid=${nonce} t=${Date.now()} ms=${Date.now() - nftStarted}`,
+            );
+            return signature;
           } catch (err) {
             throw new SigningError(err);
           }

@@ -161,6 +161,7 @@ export async function bootstrap(
       data: {
         issuerId: def.issuerId,
         name: def.name,
+        category: def.category,
         jwksUrl: def.jwksUrl,
         publicKey: issuerKeys[key].publicKey,
       },

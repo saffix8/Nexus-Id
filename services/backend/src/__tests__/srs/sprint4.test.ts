@@ -108,6 +108,7 @@ describe("Sprint 4 re-verification of the named requirements", () => {
       data: {
         issuerId: "sprint4-test-issuer.srs",
         name: "Sprint 4 Test Issuer",
+        category: "identity",
         jwksUrl: "http://localhost:4098/.well-known/jwks.json",
         publicKey: keys.publicKey,
       },

@@ -25,23 +25,21 @@ export class CredentialsError extends Error {
 
 const LINKEDIN_URL = process.env.LINKEDIN_ISSUER_URL ?? "http://localhost:4004";
 
-// Human-readable issuer names for display — the SDJWTCredential's `issuer`
-// field is a DID (e.g. "nadra.gov.pk"), not a display name.
-const ISSUER_DISPLAY_NAMES: Record<string, string> = {
-  "nadra.gov.pk": "NADRA Pakistan",
-  "hec.gov.pk": "Higher Education Commission",
-  "au.edu.pk": "Air University",
-  "linkedin.com": "LinkedIn",
-};
+// The issuer's display name and the attribute category it signs both come from
+// its issuer_registry row, never from a map keyed by issuer ID — that is what
+// lets a new issuer be added by a registry entry alone (NFR-021, BR-010).
 
-// Attribute category each registered issuer signs (BR-010). API-014 refuses a
-// record whose category differs from its issuer's.
-export const ISSUER_CATEGORY: Record<string, string> = {
-  "nadra.gov.pk": "identity",
-  "hec.gov.pk": "education",
-  "au.edu.pk": "enrollment",
-  "linkedin.com": "employment",
-};
+/**
+ * The issuer's registered display name, or its DID when the issuer is not in
+ * the registry (an older credential whose issuer has since been removed).
+ */
+async function issuerDisplayName(issuerId: string): Promise<string> {
+  const row = await prisma.issuerRegistry.findUnique({
+    where: { issuerId },
+    select: { name: true },
+  });
+  return row?.name ?? issuerId;
+}
 
 // ---------------------------------------------------------------------------
 // DTO returned to the frontend by listCredentials
@@ -223,7 +221,7 @@ class CredentialsService {
   ): Promise<{ registered_at: string }> {
     const issuer = await prisma.issuerRegistry.findUnique({
       where: { issuerId: meta.issuer_id },
-      select: { name: true, active: true },
+      select: { name: true, active: true, category: true },
     });
     if (!issuer || !issuer.active) {
       throw new CredentialsError(
@@ -232,7 +230,9 @@ class CredentialsService {
         422,
       );
     }
-    if (ISSUER_CATEGORY[meta.issuer_id] !== meta.category) {
+    // BR-010 — the category the issuer is registered for, not a category this
+    // service holds for it.
+    if (issuer.category !== meta.category) {
       throw new CredentialsError(
         "category differs from the issuer category",
         "CATEGORY_MISMATCH",
@@ -409,8 +409,7 @@ class CredentialsService {
         // proof and refuse revoked credentials (BR-006).
         credentialJti: sdJwtCredentialId(credential.sd_jwt),
         issuerDid: credential.issuer,
-        issuerName:
-          ISSUER_DISPLAY_NAMES[credential.issuer] ?? credential.issuer,
+        issuerName: await issuerDisplayName(credential.issuer),
         credentialType: credential.type,
         metadata: credential.metadata as unknown as object,
         issuedAt: new Date(credential.issued_at),

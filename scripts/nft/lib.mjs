@@ -13,7 +13,15 @@
 // so `npm run demo:reset` clears them. They never touch the Jest test database.
 
 import crypto from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 const ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
@@ -491,4 +499,186 @@ export function args(defaults = {}) {
       value === undefined ? true : /^\d+$/.test(value) ? Number(value) : value;
   }
   return out;
+}
+
+// ─── Backend log inspection (NFT-001 "count internal failures from the logs") ─
+
+const BACKEND_LOG = join(ROOT, ".dev-logs", "backend.log");
+
+/**
+ * The current size of the backend log, to be passed to `logFailuresSince` after
+ * a run. Returns null when the log is absent — the backend may be running in
+ * the foreground rather than under `dev-start.sh`.
+ */
+export function logOffset(path = BACKEND_LOG) {
+  if (!existsSync(path)) return null;
+  try {
+    return statSync(path).size;
+  } catch {
+    return null;
+  }
+}
+
+const ANSI = /\x1b\[[0-9;]*m/g;
+
+/**
+ * SRS Table 6.11 asks for NFT-001's internal failures to be counted "from the
+ * logs", not only from the HTTP responses the driver sees. This reads the
+ * backend log written since `offset` and returns the lines that record a
+ * server-side fault: a 5xx access-log line, or an unhandled error.
+ *
+ * A 4xx is NOT a fault — a 429 is the rate limiter working (NFR-019) and a 400
+ * is ALG-002 correctly refusing a bad proof. Only 5xx and thrown errors mean
+ * the deployment itself failed.
+ */
+export function logFailuresSince(offset, path = BACKEND_LOG) {
+  if (offset === null || !existsSync(path)) {
+    return { available: false, lines: [], count: 0, bytes: 0 };
+  }
+  let text = "";
+  try {
+    const size = statSync(path).size;
+    if (size <= offset) return { available: true, lines: [], count: 0, bytes: 0 };
+    const length = size - offset;
+    const buf = Buffer.alloc(length);
+    const fd = openSync(path, "r");
+    try {
+      readSync(fd, buf, 0, length, offset);
+    } finally {
+      closeSync(fd);
+    }
+    text = buf.toString("utf8");
+  } catch {
+    return { available: false, lines: [], count: 0, bytes: 0 };
+  }
+
+  const lines = text
+    .split("\n")
+    .map((l) => l.replace(ANSI, "").trim())
+    .filter(Boolean)
+    .filter((l) => {
+      // morgan access lines: "GET /path 500 1.234 ms - 56"
+      if (/\s[5]\d\d\s+[\d.]+\s*ms\b/.test(l)) return true;
+      // thrown errors and unhandled rejections
+      if (/\b(UnhandledPromiseRejection|unhandledRejection|uncaughtException)\b/.test(l))
+        return true;
+      if (/^\s*(Error|TypeError|RangeError|PrismaClient\w*Error)\b/.test(l)) return true;
+      return false;
+    });
+
+  return { available: true, lines, count: lines.length, bytes: text.length };
+}
+
+// ─── Proof inspection (NFT-011 / NFT-012 "inspect 20 proofs") ────────────────
+
+/**
+ * The decoded key-binding JWT payload of a proof built by ALG-001 — where the
+ * nonce (NFR-011) and the timestamp (NFR-012) live.
+ */
+export function decodeKbJwt(proof) {
+  const kb = proof?.key_binding ?? null;
+  if (typeof kb !== "string" || !kb.includes(".")) return null;
+  try {
+    return JSON.parse(Buffer.from(kb.split(".")[1], "base64url").toString());
+  } catch {
+    return null;
+  }
+}
+
+/** The `jti` the issuer signed into the credential — the ID the registry uses. */
+export function credentialJti(credential) {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(credential.sd_jwt.split(".")[1], "base64url").toString(),
+    );
+    return typeof payload.jti === "string" ? payload.jti : null;
+  } catch {
+    return null;
+  }
+}
+
+// ─── Fixture for a run driven by the real phone (--device) ───────────────────
+
+/**
+ * The setup a `--device` run needs, which is NOT `setupFixture`.
+ *
+ * `setupFixture` registers its own End User and pairs a browser with a software
+ * key it holds itself. Relays then go to that account's pending list — never to
+ * the account signed in on the handset — so a device run built on it would
+ * never see a single marker and would look like a missing-marker problem.
+ *
+ * This instead keeps only the Service Provider side and has the PHONE redeem
+ * the pairing, so every relay reaches the handset. The credential has to be one
+ * the phone already holds: pass `--predicate` to match it.
+ */
+export async function setupDeviceFixture({
+  predicate = "DEGREE_BACHELOR_OR_HIGHER",
+  label = "device",
+  portal = process.env.NEXUSID_PORTAL ?? "http://localhost:3000",
+  timeoutMs = 300_000,
+} = {}) {
+  const run = Date.now();
+
+  // ── Service Provider, API key, configured predicate ───────────────────────
+  const sp = await api("POST", "/verifiers/register", {
+    body: {
+      email: `nft-sp-${run}@nft.test`,
+      password: "NftShop#2026",
+      displayName: `NFT ${label} Shop`,
+      domain: `nft-${label}-${run}.test`,
+    },
+  });
+  if (sp.status !== 201) fail("register Service Provider", sp);
+  const apiKey = sp.body.data.apiKey;
+  const verifierId = sp.body.data.verifier.id;
+  const spToken = sp.body.data.token;
+
+  const reqs = await api("PUT", "/verifiers/requirements", {
+    body: { predicates: [predicate] },
+    headers: { authorization: `Bearer ${spToken}` },
+  });
+  if (reqs.status !== 200) fail("configure requirements (FR-041)", reqs);
+
+  // ── A pairing the PHONE redeems (FR-003, ALG-006) ─────────────────────────
+  const qr = await api("POST", "/qr-challenges", { body: { purpose: "PAIRING" } });
+  if (qr.status !== 201) fail("create pairing code", qr);
+  const { challengeId, code, pairingToken } = qr.body.data;
+
+  // The payload the phone's scanner accepts (apps/mobile/src/lib/pairing.ts):
+  // a portal link carrying the challenge in its fragment.
+  const link = `${portal}/pair#p=${encodeURIComponent(challengeId)}&c=${encodeURIComponent(code)}`;
+
+  console.log("");
+  console.log(C.bold("  Pair the phone with this run"));
+  console.log("");
+  console.log(`    ${C.bold(link)}`);
+  console.log("");
+  console.log(
+    C.dim(
+      "  Scan it in the app, or use Scan → paste the link (the same payload as\n" +
+        "  the extension's “Copy code”). Waiting for the phone to redeem it…",
+    ),
+  );
+
+  const deadline = Date.now() + timeoutMs;
+  let paired = false;
+  while (Date.now() < deadline) {
+    const state = await api("GET", `/qr-challenges/${challengeId}`, {
+      headers: { "x-pairing-token": pairingToken },
+    });
+    if (state.body?.data?.state === "REDEEMED") {
+      paired = true;
+      break;
+    }
+    await sleep(1000);
+  }
+  if (!paired) {
+    console.error(
+      C.red(`\n  The phone did not redeem the pairing within ${timeoutMs / 1000} s.\n`),
+    );
+    process.exit(2);
+  }
+  console.log(C.green("  paired\n"));
+
+  return { predicate, apiKey, verifierId, spToken, pairingToken, challengeId, link };
 }

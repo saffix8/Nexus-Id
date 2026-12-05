@@ -7,6 +7,7 @@ import {
   predicateLabel,
   PREDICATE_CATALOG,
 } from "@nexusid/sd-jwt";
+import { issuerCategoryForPredicate } from "../lib/issuer-category.js";
 import prisma from "../lib/prisma.js";
 import { notificationService } from "./notification.service.js";
 import { pairingService } from "./pairing.service.js";
@@ -645,17 +646,23 @@ export class VerificationService {
       };
     }
 
-    // 3. Only the issuer registered for the predicate's category may vouch for it (BR-010, BR-021).
-    if (
-      isPredicateCode(predicate) &&
-      PREDICATE_CATALOG[predicate].issuer !== issuerId
-    ) {
-      return {
-        ok: false,
-        code: "WRONG_ISSUER",
-        message: `Issuer '${issuerId}' does not issue '${predicate}'`,
-        issuer: issuerId,
-      };
+    // 3. Only an issuer registered for the predicate's category may vouch for
+    //    it (BR-010). The comparison is against the issuer's REGISTERED
+    //    category, not a hardcoded issuer ID: pinning each predicate to one
+    //    issuer made NFR-021 impossible, because a new registry issuer's proof
+    //    was refused here with WRONG_ISSUER however it was registered.
+    //    PREDICATE_CATALOG still decides which predicates exist at all
+    //    (BR-021) — that is step 246's isPredicateCode check.
+    if (isPredicateCode(predicate)) {
+      const required = issuerCategoryForPredicate(predicate);
+      if (issuerRecord.category !== required) {
+        return {
+          ok: false,
+          code: "WRONG_ISSUER",
+          message: `Issuer '${issuerId}' is registered for '${issuerRecord.category}' attributes and cannot vouch for '${predicate}', which needs a '${required}' issuer`,
+          issuer: issuerId,
+        };
+      }
     }
 
     // 4. Device key of the End User the session was routed to.

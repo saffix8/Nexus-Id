@@ -1,0 +1,12 @@
+test_case,step,expected,observed,result
+NFT-011,the nonce is in every proof,20/20 key-binding payloads carry the nonce,"20/20 carry it, 20/20 carry exactly the requested nonce",PASS
+NFT-012,the timestamp is in every proof,20/20 key-binding payloads carry iat,20/20 carry it,PASS
+NFT-011,the proof is accepted once,HTTP 200 and a VERIFIED outcome,HTTP 200,PASS
+NFT-011,the same proof replayed into the same session,rejected — the session is closed and its nonce cannot be used again,HTTP 400 SESSION_CLOSED,PASS
+NFT-011,the captured proof replayed into a new session,rejected — NONCE_MISMATCH,HTTP 400 NONCE_MISMATCH,PASS
+NFT-011,the replay left the first outcome untouched,the first session still reads VERIFIED,outcome VERIFIED,PASS
+NFT-012,a proof aged 59 s,"accepted — HTTP 200, inside the 60 s window",HTTP 200  at an age of 59.20 s,PASS
+NFT-012,a proof aged 61 s,rejected — PROOF_TOO_OLD,HTTP 400 PROOF_TOO_OLD at an age of 61.18 s,PASS
+NFT-013,the credential is added to the revocation registry,"HTTP 200 and a revoked_at time (API-016, FR-013)",HTTP 200 2026-12-05T11:18:55.226Z,PASS
+NFT-013,a proof for the revoked credential,rejected — REVOKED,HTTP 400 REVOKED 33 ms after the entry was added,PASS
+NFT-013,a proof built after the revocation,rejected — REVOKED,HTTP 400 REVOKED,PASS

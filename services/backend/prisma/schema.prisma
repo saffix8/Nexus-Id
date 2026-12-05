@@ -151,9 +151,14 @@ model VerificationResult {
 }
 
 model IssuerRegistry {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  issuerId  String   @unique @map("issuer_id")
-  name      String
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  issuerId String @unique @map("issuer_id")
+  name     String
+  /// Attribute category this issuer signs (BR-010): identity, education,
+  /// enrollment or employment. Held here rather than in code so a new issuer
+  /// is added by a registry entry alone (NFR-021). A CHECK constraint keeps it
+  /// to the four the catalog defines.
+  category  String
   jwksUrl   String   @map("jwks_url")
   publicKey String   @map("public_key")
   active    Boolean  @default(true)

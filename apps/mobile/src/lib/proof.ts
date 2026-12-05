@@ -43,7 +43,7 @@ export async function buildProof(
   if (revoked.has(credential.id)) throw new ProofStepError('check', 'This credential was revoked by its issuer.');
   const { default: cryptoService, SigningError } = await import('../services/crypto.service');
   try {
-    return await cryptoService.generateProofForVerification({
+    const proof = await cryptoService.generateProofForVerification({
       credential,
       requestedFields: request.requestedFields,
       verifierId: request.verifierId,
@@ -51,6 +51,11 @@ export async function buildProof(
       userId,
       promptMessage: `Approve request from ${request.verifierName}`,
     });
+    // NFR-008 measurement marker — the proof is assembled and ready to send.
+    // Keyed by the nonce, to match the two signing marks.
+    // See docs/evidence/MANUAL_NFT.md § "Device markers".
+    console.log(`NEXUSID_NFT ev=proof_done sid=${request.nonce} t=${Date.now()}`);
+    return proof;
   } catch (err) {
     const message = err instanceof Error && err.message ? err.message : 'Could not generate the proof on this device.';
     const cancelled = err instanceof SigningError && /cancel/i.test(message);

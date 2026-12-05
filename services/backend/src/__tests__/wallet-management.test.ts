@@ -428,6 +428,7 @@ beforeAll(async () => {
     data: (["identity", "education", "enrollment"] as Category[]).map((c) => ({
       issuerId: ISSUER[c].did,
       name: ISSUER[c].did,
+      category: c,
       jwksUrl: `${issuers[c].url}/.well-known/jwks.json`,
       publicKey: issuers[c].keys.publicKey,
     })),

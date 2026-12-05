@@ -226,18 +226,21 @@ beforeAll(async () => {
       {
         issuerId: NADRA,
         name: "NADRA Pakistan",
+        category: "identity",
         jwksUrl: "http://localhost:4001/.well-known/jwks.json",
         publicKey: nadraKeys.publicKey,
       },
       {
         issuerId: HEC,
         name: "Higher Education Commission",
+        category: "education",
         jwksUrl: "http://localhost:4002/.well-known/jwks.json",
         publicKey: hecKeys.publicKey,
       },
       {
         issuerId: INACTIVE,
         name: "Inactive issuer",
+        category: "identity",
         jwksUrl: "http://localhost:4999/.well-known/jwks.json",
         publicKey: inactiveKeys.publicKey,
         active: false,

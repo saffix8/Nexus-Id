@@ -115,6 +115,11 @@ export interface SubmitProofResult {
   verifiedAt: string;
 }
 
+/**
+ * Module 6 (Verification History and Logs) — one row of the End User's log.
+ * FE-2 / FR-029: platform name, requested condition, date/time and outcome.
+ * No claim value is ever part of a history row (FR-028 AC3, BR-015).
+ */
 export interface HistoryRecord {
   requestId: string;
   verifierId: string;
@@ -149,6 +154,7 @@ export interface PendingRequest {
   expiresAt: string;
 }
 
+/** Module 6 FE-1 — one page of history plus the totals the client needs to page. */
 export interface HistoryResult {
   data: HistoryRecord[];
   total: number;
@@ -298,6 +304,10 @@ export class VerificationService {
   }
 
   // ─── API-032 POST /request (extension, pairing token) ─────────────────────
+  // Module 7 — Browser Extension Interface, FE-2 (detect and relay a request).
+  // Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+  // Steps: 0 check pairing → 1 check session + nonce + expiry → 2 claim the
+  // session once → 3 push to the phone → 4 audit log → return poll secret.
 
   /**
    * FR-032 — the extension relays a session it detected on a page. The
@@ -350,6 +360,8 @@ export class VerificationService {
 
     // 2. A session is relayed once. The conditional update stops two relays
     // (or a replayed relay) from both succeeding.
+    // MOD-7: only the SHA-256 hash of the poll secret is stored; the plain
+    // secret is returned once to the extension, which needs it for API-033.
     const pollSecret = randomToken();
     const relayedAt = new Date();
     const claimed = await prisma.verificationRequest.updateMany({
@@ -422,6 +434,8 @@ export class VerificationService {
       },
     });
 
+    // MOD-7 FE-3: verifierName and predicateLabel come from the backend's own
+    // records, so the extension's notification can't be spoofed by the page.
     return {
       requestId: sessionId,
       pollSecret,
@@ -459,6 +473,9 @@ export class VerificationService {
   }
 
   // ─── API-033 GET /request/:id (extension, poll secret) ────────────────────
+  // Module 7 FE-4 / FE-5: the extension receives the result of the phone's
+  // proof through this poll (the proof goes phone → backend, API-035) and
+  // then forwards it to the website and shows it in the browser.
 
   /** FR-034 — the extension polls the outcome of a request it relayed. */
   async pollForExtension(
@@ -859,7 +876,19 @@ export class VerificationService {
   }
 
   // ─── API-038 GET /history (device JWT) ────────────────────────────────────
+  //
+  // Module 6 — Verification History and Logs (Scope v3.0)
+  // Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+  //   FE-1 getHistory()          chronological log, newest first   (FR-028)
+  //   FE-2 the HistoryRecord map  platform, condition, time, outcome (FR-029)
+  //   FE-3 deleteHistoryEntry() / clearHistory()                    (FR-030)
+  // The mobile app and the web portal both read this same data, which is how
+  // FR-028 AC1 ("both show the same entries") is met.
 
+  /**
+   * MOD-6 FE-1 / FE-2 — one page of the End User's verification log.
+   * `page` starts at 1. count and findMany run in parallel to save a round trip.
+   */
   async getHistory(
     user_id: string,
     page: number,
@@ -884,12 +913,16 @@ export class VerificationService {
           result: { select: { issuer: true, verifiedAt: true } },
           verifier: { select: { displayName: true } },
         },
+        // FR-028 AC2: newest first.
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
     ]);
 
+    // FE-2: turn each DB row into what the History screen shows. decidedAt is
+    // whichever of completedAt / rejectedAt is set, so it is null for a
+    // request that expired without an answer.
     const data: HistoryRecord[] = requests.map((r) => {
       const predicate = sessionPredicate(r);
       return {
@@ -918,6 +951,11 @@ export class VerificationService {
     user_id: string,
     request_id: string,
   ): Promise<{ deleted: number }> {
+    // MOD-6 FE-3: setting userDeletedAt hides the row from getHistory().
+    // The where clause also checks userId, so a user can never delete someone
+    // else's entry, and skips pending requests (still being answered) and rows
+    // already deleted. updateMany is used so "not mine" and "not found" both
+    // end as count 0 → the same 404, without revealing which one it was.
     const { count } = await prisma.verificationRequest.updateMany({
       where: {
         id: request_id,
@@ -935,6 +973,9 @@ export class VerificationService {
 
   /** API-040 (FR-030): clear the End User's whole history (soft delete, BR-023). */
   async clearHistory(user_id: string): Promise<{ deleted: number }> {
+    // MOD-6 FE-3: same soft delete as above for all of this user's finished
+    // requests at once. Clearing an already empty history is not an error;
+    // it simply returns { deleted: 0 }.
     const { count } = await prisma.verificationRequest.updateMany({
       where: {
         userId: user_id,

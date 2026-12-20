@@ -1,4 +1,12 @@
 <!doctype html>
+<!--
+  NexusID extension popup (SCR-011), 360 × 560.
+  Module 7 — Browser Extension Interface (Scope v3.0, FE-1 to FE-5)
+  Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+  This file is only the shell: header, an empty #view and a footer.
+  dist/popup.js (built from src/popup/popup.ts) fills #view with the QR,
+  pending or result screens.
+-->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -15,6 +23,7 @@
         <span id="status" class="status" role="status"></span>
       </header>
 
+      <!-- Current screen goes here (QR / Ready / Pending / Result) -->
       <main id="view" class="view" aria-live="polite"></main>
 
       <footer class="footer">
@@ -25,6 +34,7 @@
         <span id="version" class="meta"></span>
       </footer>
     </div>
+    <!-- Hidden region read out by screen readers (countdown and results) -->
     <div id="sr-announce" class="sr-only" aria-live="assertive"></div>
 
     <!-- Kazuhiko Arase QR generator (MIT), exposes global qrcode() -->

@@ -7,6 +7,16 @@
 // The popup holds no state of its own: it renders chrome.storage.local (written
 // by the background worker) and re-renders on storage changes. While a QR or a
 // request is pending it nudges the worker every 2 s so the view stays live.
+//
+// ─── Module 7: Browser Extension Interface (Scope v3.0) ──────────────────────
+// Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+// Which view covers which feature:
+//   qrView()      FE-1  pairing QR with a 120 s countdown ring
+//   pendingView() FE-3  "waiting for your phone" card for the current request
+//   outcomeView() FE-5  final result: Verified / Failed / Declined / Expired
+//   pairedView()        idle "Ready" state with the paired phone and Unpair
+// Detection (FE-2) and forwarding the result (FE-4) happen in the background
+// worker and content.js; the popup only displays their state.
 
 import {
   CATEGORY_DISPLAY,
@@ -32,6 +42,8 @@ import type {
   WorkerReply,
 } from "../shared/state";
 
+// Global from qrcode.vendor.js (loaded by popup.html before this script).
+// Declared here only so TypeScript knows its shape.
 declare function qrcode(
   typeNumber: number,
   level: "L" | "M" | "Q" | "H",
@@ -76,6 +88,7 @@ let tick: (() => void) | null = null;
 
 // ─── Worker messaging ─────────────────────────────────────────────────────
 
+/** Sends a message to the background worker and returns its data or throws. */
 async function send<T>(msg: PopupMessage): Promise<T> {
   const r = (await chrome.runtime.sendMessage(msg)) as
     WorkerReply<T> | undefined;
@@ -91,6 +104,9 @@ async function send<T>(msg: PopupMessage): Promise<T> {
 
 type Child = Node | string | null | undefined | false;
 
+// Tiny "hyperscript" helper: h("div", { class: "x" }, child1, child2) builds
+// DOM elements without innerHTML, so text from the backend is never parsed
+// as HTML. "on..." props become event listeners.
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: Record<string, unknown> = {},
@@ -158,6 +174,7 @@ function hostOf(url: string): string {
   }
 }
 
+/** Reads `text` aloud for screen-reader users (aria-live region in popup.html). */
 function announce(text: string): void {
   $announce.textContent = "";
   // Re-set on the next frame so screen readers read repeated text.
@@ -215,6 +232,7 @@ function outcomeBadge(
 
 // ─── Header status ────────────────────────────────────────────────────────
 
+// Status pill in the popup header: Pending / Paired / Not paired.
 function renderStatus(): void {
   $status.replaceChildren();
   const pending = ui.request?.outcome === "PENDING";
@@ -234,6 +252,9 @@ function renderStatus(): void {
 
 // ─── Views ────────────────────────────────────────────────────────────────
 
+// viewKey() turns the current state into a short string. render() rebuilds
+// the DOM only when this key changes; otherwise it just runs `tick` to update
+// countdowns. This avoids flicker and keeps button focus while polling.
 function viewKey(): string {
   if (!ui.loaded) return "loading";
   const r = ui.request;
@@ -316,6 +337,9 @@ function errorView(message: string): Node[] {
 }
 
 // QRPanel — §5.4 -------------------------------------------------------------
+// MOD-7 FE-1: pair the extension with the mobile app by showing a unique,
+// single-use QR code. The ring around it counts down the 120 s validity
+// window; at 0 the code is greyed out and "New code" asks for a fresh one.
 
 const RING_SIZE = 224;
 const RING_R = 108;
@@ -409,6 +433,9 @@ function qrView(): Node[] {
   let announced10 = false;
   let lastState = "";
 
+  // Runs every 250 ms: updates the ring and the m:ss counter, turns them
+  // amber under 30 s and red under 10 s, and swaps to the "Code expired"
+  // overlay when time runs out.
   tick = () => {
     if (ui.justPaired) {
       prog.setAttribute("stroke-dashoffset", "0");
@@ -519,6 +546,9 @@ function qrView(): Node[] {
   ];
 }
 
+// MOD-7 FE-1: draws the pairing link as a QR on a <canvas>. Error correction
+// level "M" and a white background keep it easy for phone cameras to read;
+// devicePixelRatio keeps it sharp on high-DPI screens.
 function drawQr(payload: string): HTMLCanvasElement {
   const qr = qrcode(0, "M");
   qr.addData(payload);
@@ -547,6 +577,8 @@ function drawQr(payload: string): HTMLCanvasElement {
 }
 
 // Paired idle ----------------------------------------------------------------
+// After FE-1 succeeds: shows which phone this browser is paired with and lets
+// the user unpair (with a confirm step so it can't happen by accident).
 
 function pairedView(): Node[] {
   const p = ui.pairing as Extract<PairingRecord, { status: "paired" }>;
@@ -648,6 +680,8 @@ function pairedView(): Node[] {
 }
 
 // Request pending -------------------------------------------------------------
+// MOD-7 FE-3: in-browser notice that a request was sent to the phone. Shows
+// the platform, its host, the requested condition and the time left to answer.
 
 function pendingView(r: RequestRecord): Node[] {
   const device = ui.pairing?.status === "paired" ? ui.pairing.deviceName : null;
@@ -709,6 +743,9 @@ function pendingView(r: RequestRecord): Node[] {
 }
 
 // Outcome ---------------------------------------------------------------------
+// MOD-7 FE-5: shows the final result once the backend has the outcome.
+// Each outcome gets its own colour, icon and one-line explanation; the
+// website never learns more than "condition met / not met".
 
 function drawnCheck(): SVGSVGElement {
   // CircleCheck with stroke-draw animation (§3.5).
@@ -786,6 +823,7 @@ function outcomeView(r: RequestRecord): Node[] {
 
 // ─── Actions ──────────────────────────────────────────────────────────────
 
+// MOD-7 FE-1: ask the worker for a fresh pairing QR (also used by Retry).
 async function newCode(): Promise<void> {
   if (ui.busy) return;
   ui.busy = true;
@@ -801,6 +839,7 @@ async function newCode(): Promise<void> {
   }
 }
 
+// Unpair, then immediately show a new QR so the user can pair again.
 async function doUnpair(): Promise<void> {
   ui.busy = true;
   render();
@@ -817,6 +856,7 @@ async function doUnpair(): Promise<void> {
   void newCode();
 }
 
+// MOD-7 FE-5: close the result card and go back to the "Ready" view.
 async function dismiss(): Promise<void> {
   await send({ type: "DISMISS_REQUEST" }).catch(() => {});
   ui.request = null;
@@ -839,6 +879,8 @@ function applyPairing(next: PairingRecord | null): void {
   }
 }
 
+// The worker writes to chrome.storage.local; this listener is how the popup
+// finds out (pairing done, request relayed, outcome arrived) and re-renders.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (PAIRING_KEY in changes)
@@ -874,6 +916,9 @@ function heartbeat(): void {
 
 // ─── Boot ─────────────────────────────────────────────────────────────────
 
+// Runs each time the popup opens: shows a skeleton, reads storage, asks the
+// worker to refresh the pairing, creates a QR if none is valid (FE-1), then
+// starts the 2 s heartbeat and the 250 ms countdown ticker.
 async function boot(): Promise<void> {
   document.getElementById("version")!.textContent =
     `v${chrome.runtime.getManifest().version}`;

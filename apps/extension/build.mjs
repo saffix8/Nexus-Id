@@ -11,6 +11,11 @@
 //   --target=docker     http://localhost/api/v1      · http://localhost      (infra nginx :80)
 // The API origin is written into manifest.json host_permissions so the
 // service worker is allowed to call it.
+//
+// Module 7 — Browser Extension Interface (Scope v3.0, FE-1 to FE-5)
+// Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+// Usage: npm run build -w apps/extension   (or: npm run watch -w apps/extension)
+// then reload the extension in chrome://extensions.
 import { build, context } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";

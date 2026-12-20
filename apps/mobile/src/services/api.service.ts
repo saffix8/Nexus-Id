@@ -367,7 +367,13 @@ class ApiService {
     });
   }
 
+  // ─── Module 6: Verification History and Logs (FE-1 to FE-3) ──────────────
+  // The three calls below are used by store/history.store.ts. All of them are
+  // authenticated with the device JWT, so a user only ever sees or deletes
+  // their own entries.
+
   /** API-038 history, newest first. */
+  // MOD-6 FE-1: first page of 50 entries is enough for the History tab.
   async getHistory(page = 1, limit = 50): Promise<HistoryRecordDTO[]> {
     return this.request<HistoryRecordDTO[]>({
       method: 'GET',
@@ -377,6 +383,7 @@ class ApiService {
   }
 
   /** API-039 (FR-030): hide one entry from this user's history (SP log kept, BR-023). */
+  // MOD-6 FE-3: the ID is URL-encoded before it goes into the path.
   async deleteHistoryEntry(requestId: string): Promise<void> {
     await this.request<unknown>({
       method: 'DELETE',
@@ -385,6 +392,7 @@ class ApiService {
   }
 
   /** API-040 (FR-030): clear this user's history. */
+  // MOD-6 FE-3: same endpoint as getHistory but with DELETE and no ID.
   async clearHistory(): Promise<void> {
     await this.request<unknown>({
       method: 'DELETE',
@@ -498,15 +506,17 @@ export interface PendingRequestDTO {
 }
 
 /** GET /verification/history row (verification.service.ts getHistory). */
+// MOD-6 FE-2: every field the History screen needs for one entry. There is no
+// claim value here on purpose: only the condition and the outcome are stored.
 export interface HistoryRecordDTO {
-  requestId: string;
+  requestId: string; // session ID; also the key used to delete the entry (FE-3)
   verifierId: string;
-  verifierName: string;
-  predicate: string;
-  predicateLabel: string;
-  decidedAt: string | null;
-  outcome: string;
-  issuer: string | null;
+  verifierName: string; // platform name shown in the row
+  predicate: string; // condition code, e.g. AGE_OVER_18
+  predicateLabel: string; // readable condition, e.g. "Over 18"
+  decidedAt: string | null; // null when the request expired unanswered
+  outcome: string; // VERIFIED / DECLINED / FAILED / EXPIRED
+  issuer: string | null; // issuer of the credential used, when verified
   status: string;
   created_at: string;
 }

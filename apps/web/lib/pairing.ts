@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // apps/web/lib/pairing.ts
 //
 // Web stand-in for the phone's side of device pairing (SRS FR-003, API-025),

@@ -57,7 +57,7 @@ export function ProofScreen({ route, navigation }: Props) {
       setState({ kind: 'running', step: 'check' });
       await minDuration(async () => checkRequest(request, credential, revoked));
       setState({ kind: 'running', step: 'generate' });
-      const proof = await minDuration(async () => prepared ?? (await buildProof(request, credential, userId)));
+      const proof = await minDuration(async () => prepared ?? (await buildProof(request, credential, userId, revoked)));
       setState({ kind: 'running', step: 'send' });
       await minDuration(() => sendProof(request, proof));
       setState({ kind: 'done' });

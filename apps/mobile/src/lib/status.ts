@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Outcome and status mapping (DESIGN.md §3.2) — same icon, colour and label everywhere.
 import {
   Ban,

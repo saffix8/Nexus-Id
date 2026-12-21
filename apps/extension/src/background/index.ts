@@ -10,6 +10,21 @@
 // No state lives in memory between events: everything is in
 // chrome.storage.local. chrome.alarms is the durable poll scheduler; while the
 // worker is awake a 2 s loop keeps the popup and page live.
+//
+// ─── Module 7: Browser Extension Interface (Scope v3.0) ──────────────────────
+// Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+//   FE-1  Pair with the mobile app via a unique QR       → startPairing / checkPairing
+//   FE-2  Detect a verification request on a website     → relay()  (content.js finds it)
+//   FE-3  In-browser notification "check your phone"     → relay() → notify()
+//   FE-4  Receive the proof result and forward it to     → pollOnce() → finish()
+//         the requesting website                           → chrome.tabs.sendMessage
+//   FE-5  Show the result to the user in the browser     → finish(): badge + notification
+//                                                          (popup.ts draws the result card)
+//
+// Who talks to whom:
+//   content.js (in the web page) ──message──▶ this worker ──HTTPS──▶ backend
+//   popup.ts (toolbar popup)     ──message──▶ this worker
+//   this worker ──chrome.storage.local──▶ popup.ts re-renders on every change
 
 import { predicateLabel } from "@nexusid/types";
 import {
@@ -30,7 +45,11 @@ import type {
 } from "../shared/state";
 
 // ─── Storage ────────────────────────────────────────────────────────────────
+// MV3 service workers are shut down by Chrome after ~30 s of idle time, so
+// anything kept in a variable would be lost. These helpers are the only place
+// that reads/writes the two storage keys (PAIRING_KEY, REQUEST_KEY).
 
+/** FE-1: the current pairing (pending QR or paired phone), or null. */
 async function getPairing(): Promise<PairingRecord | null> {
   const r = await chrome.storage.local.get(PAIRING_KEY);
   const p = r[PAIRING_KEY] as
@@ -70,11 +89,13 @@ async function clearPairing(): Promise<void> {
   await chrome.storage.local.remove(PAIRING_KEY);
 }
 
+/** FE-2..FE-5: the one verification request this browser is tracking, or null. */
 async function getRequest(): Promise<RequestRecord | null> {
   const r = await chrome.storage.local.get(REQUEST_KEY);
   return (r[REQUEST_KEY] as RequestRecord | undefined) ?? null;
 }
 
+/** Saves the request, or removes it when given null (after Dismiss / unpair). */
 async function setRequest(req: RequestRecord | null): Promise<void> {
   if (req) await chrome.storage.local.set({ [REQUEST_KEY]: req });
   else await chrome.storage.local.remove(REQUEST_KEY);
@@ -92,6 +113,10 @@ interface ApiResult<T> {
 class NetworkError extends Error {}
 
 /** Calls the backend and unwraps { success, data, error } (SRS §5.3). */
+// Every backend call in Module 7 goes through here. It adds a timeout
+// (FETCH_TIMEOUT_MS) via AbortController and turns "no connection" into a
+// NetworkError with a readable message. HTTP errors are NOT thrown: callers
+// look at `status` themselves because 404/409/410 mean different things.
 async function api<T>(
   path: string,
   init: RequestInit = {},
@@ -129,6 +154,13 @@ async function api<T>(
 }
 
 // ─── Pairing (FR-031, FR-003, FR-038) ──────────────────────────────────────
+// MOD-7 FE-1. Flow:
+//   1. popup asks for a code → startPairing() → backend creates a single-use
+//      challenge and returns qrPayload + a secret pairingToken.
+//   2. popup draws qrPayload as a QR; the user scans it with the NexusID app.
+//   3. the phone redeems the challenge with its device signature.
+//   4. checkPairing() (polled every 2 s) sees state REDEEMED → "paired".
+// From then on, pairingToken is what proves this browser belongs to that user.
 
 interface CreatedChallenge {
   challengeId: string;
@@ -233,6 +265,11 @@ async function unpair(): Promise<void> {
 }
 
 // ─── Relay (FR-032) ─────────────────────────────────────────────────────────
+// MOD-7 FE-2 + FE-3. content.js found a <div id="nexusid-verify"> on a page
+// and sent us its session ID and nonce. We forward them to the backend with
+// our pairing token; the backend checks them and pushes the request to the
+// paired phone. Then we raise the "check your phone" notification (FE-3) and
+// start polling for the answer (FE-4).
 
 interface DetectedMessage {
   type: "VERIFICATION_REQUEST_DETECTED";
@@ -277,6 +314,9 @@ async function relay(msg: DetectedMessage, tabId: number | null) {
     body: JSON.stringify({ sessionId: session_id, nonce, pageUrl: page_url }),
   });
 
+  // Map backend status codes to messages the user can act on:
+  //   409 "not paired" → pairing was revoked, forget it locally
+  //   404 → unknown session / wrong nonce, 410 → expired, 409 → already used
   if (!r.ok || !r.data?.requestId || !r.data.pollSecret) {
     const detail = r.error ?? "unexpected response";
     if (r.status === 409 && /not paired/i.test(detail)) {
@@ -300,6 +340,9 @@ async function relay(msg: DetectedMessage, tabId: number | null) {
     throw new Error(`NexusID could not start verification: ${detail}`);
   }
 
+  // Save the request so the popup can show it and polling survives the
+  // worker being suspended. localId is our own ID for talking to content.js;
+  // backendId is the session ID the backend knows.
   const d = r.data;
   const req: RequestRecord = {
     localId: crypto.randomUUID(),
@@ -328,6 +371,7 @@ async function relay(msg: DetectedMessage, tabId: number | null) {
 
   await startPolling();
 
+  // Reply to content.js so the page widget can show who is asking and for what.
   return {
     request_id: req.localId,
     verifier_name: req.verifierName,
@@ -336,6 +380,12 @@ async function relay(msg: DetectedMessage, tabId: number | null) {
 }
 
 // ─── Poll (FR-034) ──────────────────────────────────────────────────────────
+// MOD-7 FE-4. The phone sends its proof to the backend, not to the browser.
+// The extension "receives" the result by polling API-033 with the poll
+// secret until the outcome is no longer PENDING. Two timers work together:
+//   - fastLoop(): every 2 s, but only while the worker is awake
+//   - chrome.alarms: every 30 s, wakes the worker up again if Chrome
+//     suspended it, and restarts fastLoop()
 
 interface PollResult {
   status: string;
@@ -344,6 +394,7 @@ interface PollResult {
   callbackUrl?: string;
 }
 
+// Guard so the popup's POLL_NOW and the alarm never start two loops at once.
 let fastLoopRunning = false;
 
 async function startPolling(): Promise<void> {
@@ -419,6 +470,9 @@ async function pollOnce(): Promise<boolean> {
 }
 
 /** Final outcome: store it, tell the page, raise a notification, stop polling. */
+// MOD-7 FE-4 (forward the result to the website) + FE-5 (show it to the user).
+// Writing the record to storage also makes the popup re-render with the
+// result card, because popup.ts listens to chrome.storage.onChanged.
 async function finish(
   req: RequestRecord,
   outcome: Exclude<RequestOutcome, "PENDING">,
@@ -449,6 +503,9 @@ async function finish(
   await setBadge(outcome);
 
   // Same message protocol content.js has always used.
+  // FE-4: forward the outcome to the tab that started the request. content.js
+  // then updates the widget and fires a `nexusid:result` event for the site.
+  // verified_fields is always empty: no claim values ever reach the browser.
   const base = { request_id: done.localId, backend_request_id: done.backendId };
   const toTab =
     outcome === "VERIFIED"
@@ -469,6 +526,8 @@ async function finish(
     });
   }
 
+  // FE-5: a Chrome notification with the result, visible even if the popup is
+  // closed and the user is on another tab.
   const v = done.verifierName;
   const body: Record<typeof outcome, string> = {
     VERIFIED: `Verified for ${v} · ${done.predicateLabel}`,
@@ -480,7 +539,11 @@ async function finish(
 }
 
 // ─── Badge + notifications ─────────────────────────────────────────────────
+// MOD-7 FE-3 / FE-5: two ways of telling the user what is happening without
+// opening the popup: the small badge on the toolbar icon, and system
+// notifications from chrome.notifications.
 
+/** Toolbar badge: blue dot = pending, green ✓ = verified, red ! = failed. */
 async function setBadge(outcome: RequestOutcome | null): Promise<void> {
   const map: Record<RequestOutcome, [string, string]> = {
     PENDING: ["•", "#3B6FE8"],
@@ -494,6 +557,7 @@ async function setBadge(outcome: RequestOutcome | null): Promise<void> {
   await chrome.action.setBadgeText({ text });
 }
 
+/** Shows a Chrome notification. Date.now() in the ID keeps each one unique. */
 function notify(id: string, title: string, message: string): void {
   chrome.notifications.create(`nexusid:${id}:${Date.now()}`, {
     type: "basic",
@@ -504,6 +568,7 @@ function notify(id: string, title: string, message: string): void {
   });
 }
 
+// Clicking a notification brings the user back to the website's tab.
 chrome.notifications.onClicked.addListener(async (notificationId) => {
   chrome.notifications.clear(notificationId);
   const req = await getRequest();
@@ -514,6 +579,7 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
 
 // ─── Events ─────────────────────────────────────────────────────────────────
 
+// MOD-7 FE-4: the 30 s alarm wakes the worker and restarts the fast poll.
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === POLL_ALARM) void fastLoop();
 });
@@ -535,6 +601,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   await resume();
 });
 
+/** Sends a { success, data | error } reply to the popup for an async action. */
 function reply<T>(
   p: Promise<T>,
   sendResponse: (r: WorkerReply<T>) => void,
@@ -549,6 +616,11 @@ function reply<T>(
   return true; // keep the channel open for the async reply
 }
 
+// Single entry point for every message sent to the worker:
+//   VERIFICATION_REQUEST_DETECTED ← content.js      (FE-2)
+//   START_PAIRING / CHECK_PAIRING / UNPAIR ← popup  (FE-1)
+//   POLL_NOW / DISMISS_REQUEST ← popup              (FE-4 / FE-5)
+// Returning true tells Chrome we will call sendResponse later (async).
 chrome.runtime.onMessage.addListener(
   (message: PopupMessage | DetectedMessage, sender, sendResponse) => {
     switch (message?.type) {

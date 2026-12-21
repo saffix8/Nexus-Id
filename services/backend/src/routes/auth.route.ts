@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/routes/auth.route.ts
 //
 // Canonical /api/v1/auth/* router — serves the WEB app's email/password

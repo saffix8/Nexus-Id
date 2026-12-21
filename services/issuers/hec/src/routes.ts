@@ -10,7 +10,13 @@ import {
   HECDegreeNotFoundError,
   HECClientError,
 } from "./hec-client";
-import { buildCredential, CredentialBuildError } from "./credential-builder";
+import {
+  buildCredential,
+  CredentialBuildError,
+  loadIssuerPrivateKey,
+} from "./credential-builder";
+import { RecoveryIssuer, RecoveryIssuerError } from "@nexusid/sd-jwt/recovery";
+import type { HECDegreeData } from "./hec-client";
 import type { ApiResponse } from "@nexusid/types";
 import type { SDJWTCredential } from "@nexusid/types";
 
@@ -110,6 +116,94 @@ router.post(
     }
   },
 );
+
+// ─── FR-037 account recovery (API-011) ───────────────────────────────────────
+// /reverify checks the degree with HEC again, directly from the portal
+// (IF-001), and returns a signed confirmation. The degree record is kept in
+// memory for the confirmation's 10 minutes, single use, for /reissue.
+
+const recovery = new RecoveryIssuer<HECDegreeData>({
+  issuerDID: "hec.gov.pk",
+  keyId: "hec-issuer-key-v1",
+  category: "education",
+  privateKey: loadIssuerPrivateKey,
+});
+
+const reverifySchema = z.object({
+  degree_number: z.string().min(1, "degree_number is required").max(100).trim(),
+  university: z.string().min(1, "university is required").max(200).trim(),
+  student_name: z.string().min(1, "student_name is required").max(200).trim(),
+  account_id: z.string().uuid("Invalid account_id"),
+});
+
+const reissueSchema = z.object({
+  confirmation: z.string().min(1, "confirmation is required").max(8192),
+  user_public_key: z
+    .string()
+    .min(1, "user_public_key is required")
+    .refine(
+      (v) => v.includes("BEGIN") && v.includes("PUBLIC KEY"),
+      "user_public_key must be a valid PEM-encoded RSA public key",
+    ),
+});
+
+function fail(res: Response, status: number, error: string, code?: string) {
+  res.status(status).json({
+    success: false,
+    error,
+    ...(code ? { code } : {}),
+    timestamp: new Date().toISOString(),
+  } as ApiResponse<never>);
+}
+
+router.post("/reverify", async (req: Request, res: Response, next: NextFunction) => {
+  const parsed = reverifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    fail(res, 400, parsed.error.issues.map((i) => i.message).join("; "));
+    return;
+  }
+  const { account_id, ...degree } = parsed.data;
+  try {
+    const { degree_details } = await hecClient.verifyDegree(degree);
+    const data = await recovery.confirm(account_id, degree_details);
+    res.status(200).json({ success: true, data, timestamp: new Date().toISOString() });
+  } catch (err) {
+    if (err instanceof HECDegreeNotFoundError) {
+      // 401: HEC could not confirm the identity (UC-007 5.E1)
+      fail(res, 401, "HEC could not confirm this degree. Check the details and try again.");
+      return;
+    }
+    if (err instanceof HECClientError) {
+      fail(res, 502, `HEC verification service error: ${err.message}`);
+      return;
+    }
+    next(err);
+  }
+});
+
+router.post("/reissue", async (req: Request, res: Response, next: NextFunction) => {
+  const parsed = reissueSchema.safeParse(req.body);
+  if (!parsed.success) {
+    fail(res, 400, parsed.error.issues.map((i) => i.message).join("; "));
+    return;
+  }
+  try {
+    const credential = await recovery.reissue(parsed.data.confirmation, (record) =>
+      buildCredential(record, parsed.data.user_public_key),
+    );
+    res.status(200).json({ success: true, data: { credential }, timestamp: new Date().toISOString() });
+  } catch (err) {
+    if (err instanceof RecoveryIssuerError) {
+      fail(res, err.statusCode, err.message, err.code);
+      return;
+    }
+    if (err instanceof CredentialBuildError) {
+      fail(res, 500, `Failed to issue credential: ${err.message}`);
+      return;
+    }
+    next(err);
+  }
+});
 
 // ─── GET /.well-known/jwks.json ───────────────────────────────────────────────
 // Returns the HEC issuer's public key in JWK Set format so verifiers can

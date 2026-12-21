@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // SCR-003 Credential Detail (FR-010–FR-014) — Apple Wallet pass detail.
 import React, { useState } from 'react';
 import {
@@ -15,6 +16,7 @@ import { formatDate } from '../lib/format';
 import { credentialStatus, errorMessage } from '../lib/wallet';
 import { PRIVACY_LINE } from '../lib/copy';
 import type { RootStackParamList } from '../navigation/types';
+import { isAttributeCategory } from '../services/issuer.service';
 import { useCredentialsStore } from '../store/credentials.store';
 import { alpha, colors, space } from '../styles/tokens';
 import { MAX_CONTENT } from '../styles/layout';
@@ -138,12 +140,22 @@ export function CredentialDetailScreen({ route, navigation }: Props) {
         <View style={{ gap: space[3] }}>
           <Button
             label={
-              status === 'valid' ? 'Update credential' : 'Renew credential'
+              status === 'valid'
+                ? 'Update credential'
+                : status === 'revoked'
+                  ? 'Request new credential'
+                  : 'Renew credential'
             }
             Icon={RefreshCw}
             variant="secondary"
             onPress={() =>
-              navigation.navigate('AddCredential', { category: cred.type })
+              // FR-011 AC2: an update goes through FR-013 / FR-014.
+              isAttributeCategory(cred.type)
+                ? navigation.navigate('ProfileDetails', {
+                    category: cred.type,
+                    reissueId: status === 'revoked' ? cred.id : undefined,
+                  })
+                : navigation.navigate('AddCredential', { category: cred.type })
             }
           />
           <Button

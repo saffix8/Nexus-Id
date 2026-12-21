@@ -1,6 +1,7 @@
-// Parses a NexusID QR: the extension's pairing code (FR-003) or the web portal's
-// sign-in code (FR-036, SCR-013).
-export type QrPurpose = 'PAIRING' | 'SIGN_IN';
+// Authored by Hussain Abdullah
+// Parses a NexusID QR: the extension's pairing code (FR-003), the web portal's
+// sign-in code (FR-036, SCR-013) or its account recovery code (FR-037, SCR-016).
+export type QrPurpose = 'PAIRING' | 'SIGN_IN' | 'RECOVERY';
 
 export interface PairingPayload {
   challengeId: string;
@@ -9,7 +10,7 @@ export interface PairingPayload {
 }
 
 /**
- * Current form is a web-portal link `<origin>/pair#p=<challengeId>&c=<code>[&t=SIGN_IN]`;
+ * Current form is a web-portal link `<origin>/pair#p=<challengeId>&c=<code>[&t=SIGN_IN|RECOVERY]`;
  * the older raw JSON {"v":1,"type":"nexusid-pair","pairingId","code"} is still accepted.
  * Parsed by hand: React Native's URL polyfill lacks full URLSearchParams.
  */
@@ -34,8 +35,8 @@ function parsePairingLink(raw: string): PairingPayload | null {
   const purpose: QrPurpose | null =
     fields.t === undefined || fields.t === 'PAIRING'
       ? 'PAIRING'
-      : fields.t === 'SIGN_IN'
-        ? 'SIGN_IN'
+      : fields.t === 'SIGN_IN' || fields.t === 'RECOVERY'
+        ? fields.t
         : null;
   return challengeId && code && purpose ? { challengeId, code, purpose } : null;
 }

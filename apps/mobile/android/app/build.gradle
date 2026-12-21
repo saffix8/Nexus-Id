@@ -117,3 +117,13 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Firebase Cloud Messaging (CON-011, FR-018, FR-019). Applied only when the
+// Firebase project file is present, so the app still builds without it
+// (push is then disabled and the wallet uses its polling paths).
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+} else {
+    logger.warn("NexusID: android/app/google-services.json not found — FCM push disabled in this build.")
+}
+

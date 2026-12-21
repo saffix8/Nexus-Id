@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // End User registration (FR-001, API-050 → backend API-017). The phone app is the main way in;
 // this web form exists for the portal fallback.

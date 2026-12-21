@@ -75,6 +75,79 @@ decoder and `demo:reset`. Details: `docs/SETUP.md` §"Demo Console".
 - Test runs left ~4 extra Shop A sessions (now EXPIRED) and pending pairing / sign-in rows in the dev DB: run Reset
   (Tools tab) or `npm run demo:reset` before the demo.
 
+# ▶ Sprint 3 cleanups — settings, RISK-006/007/008, portal FR re-verification (2026-12-01) — not committed yet
+
+- **/dashboard/settings** (End User): account details, paired browsers + revoke (API-026/027), push preferences,
+  delete account; loading / empty / error per section. Backend: `PUT /users/me/push-preferences`, `DELETE /users/me`
+  (`{confirm:"DELETE"}`; cascades pairings/credentials, SP log rows kept with `user_id` NULL), migration
+  `20261201154729_settings_push_preferences` (two boolean columns, default true). Pushes honour the preferences.
+- **RISK-008**: no sample/mock fallbacks were present in the EU dashboard, EU history or SP dashboard; nothing removed.
+- **RISK-007**: extension API/portal URLs injected at build time (`NEXUSID_API_URL`, `NEXUSID_PORTAL_URL`,
+  `npm run build:docker` → `http://localhost/api/v1` via infra nginx). Build rewrites manifest `host_permissions`.
+- **RISK-006**: API keys were already SHA-256 only (all dev rows checked). Added per-SP limiter, 60 req / rolling
+  60 s on every API-key request (`SP_RATE_LIMIT_PER_MINUTE`), 429 + Retry-After. Portal-JWT traffic not counted.
+- Tests: `api-key-security`, `user-settings`, `portal-reverify` (FT-041/IT-012, FT-043, FT-047). Backend 182/182.
+- **FR sweep (45/45 implemented in code)** at 91bdbc9: the rows further down saying FR-002 / FR-015 / FR-019 (mobile),
+  FR-017/018/013/014/008/009/011/025/030/036/041 are "missing" are superseded. Evidence: mobile `keystore.service.ts`
+  (device key, FR-002), `storage.service.ts` (AES-256-GCM + Keychain, FR-012; replaces react-native-sqlite-storage,
+  so the audit script's RISK-001 line is stale), `LockScreen.tsx` + `lib/biometric.ts` (FR-015),
+  `notification.service.ts` mobile + backend firebase-admin (FR-019), `CredentialDetailScreen.tsx` delete (FR-011);
+  backend `issuerRegistry` + `GET /issuers/:id/public-key` (FR-004). Mobile `tsc --noEmit` clean.
+  Implemented ≠ device-tested: on-device FT/NFT runs are Sprint 4 (P6/P7).
+- Gate: tagged `sprint3-complete`.
+
+# ▶ P4 account recovery — FR-037 (2026-12-01) — not committed yet
+
+- **Flow (UC-007, Fig. 4.9):** web `/auth/recover` (SCR-016) → email + password (API-018, kept in an httpOnly cookie
+  scoped to `/api/recovery`) → re-verify **directly** with each issuer (IF-001, new API-011 `POST …/reverify` on
+  NADRA/HEC/AU) → signed confirmation (`@nexusid/sd-jwt/recovery`, JWS `typ nexusid-recovery+jwt`, 10 min, no claim
+  values) → **API-028** `POST /api/v1/recovery/confirm` verifies each against `issuer_registry` and, in one
+  transaction, revokes the old device key (P2 `revokeDeviceKey`, BR-007), clears key/push token, bumps
+  `users.session_epoch` (ends the lost phone's JWT and old portal sessions), creates the single-use 120 s code →
+  phone: sign-in screen → "Recover your account" → paste code → new Keystore key signs it (ALG-007) → **API-029**
+  `POST /api/v1/recovery/devices` → issuers `POST …/reissue` (confirmation + new key) → API-014 → recovery
+  completes, audit `account_recovery_completed`, confirmation email.
+- **Reused, not duplicated:** QR payload/signing input/hashing/120 s window/API-024 polling from
+  `qr-challenge.service.ts` (new purpose `RECOVERY`); revocation registry from P2; API-014 + `acceptIssued` from P3.
+- **New table** `account_recoveries` + `users.session_epoch` (migration `fr037_account_recovery`). Tokens carry `ep`
+  and `amr` (`pwd`/`qr`/`device`); API-028 needs a fresh (≤15 min) `pwd` sign-in (BR-024).
+- **ALG-002:** a proof whose credential or bound key is in the registry is now reported **REVOKED** even when the
+  key-binding check also fails (the lost phone's key is no longer the account key).
+- **DEVICE_REVOKED (UT-028)** on device login, `POST /users/register`, `PUT /users/me/public-key`, QR redeem, API-029.
+- **Email:** `services/email.service.ts` POSTs to `MAIL_WEBHOOK_URL` when set; otherwise in-process outbox + a log line
+  (subject + account ID only). No SMTP is configured for the demo.
+- **Tests:** `account-recovery.test.ts` — FT-042, IT-013 (real mobile `lib/recovery.ts` + issuer client), BRT-025,
+  BRT-026, BRT-027, UT-028, BR-002/BR-022. Backend suite 162/162. Live HEC/NADRA `/reverify` + `/reissue` smoke-tested.
+- **Deviations / open:** employment (LinkedIn OAuth) is not a recovery precondition — re-added on the new phone
+  through the normal LinkedIn flow. A new phone can still take over by email + password sign-in
+  (`PUT /users/me/public-key` replaces the key without recovery) and `POST /users/register` is unauthenticated —
+  both pre-existing, see the hand-off. Emulator and browser tap-through not done.
+
+# ▶ P3 wallet management — FR-008, FR-009, FR-014 (2026-11-30) — not committed yet
+
+- **Bug fixed (BR-010/BR-011):** the phone sent CNIC, phone, degree and AU portal values to the backend, which
+  forwarded them to the issuers. Now `apps/mobile/src/services/issuer.service.ts` calls each issuer directly (IF-001,
+  `ISSUER_URLS` in `config.ts`: `NADRA_ISSUER_URL` / `HEC_ISSUER_URL` / `AU_ISSUER_URL` or `ISSUER_HOST`, default
+  `http://10.0.2.2:400x`). The backend learns only credential ID, issuer, category and expiry via the new **API-014**
+  `POST /api/v1/credential-records` (strict body: extra fields → 422). LinkedIn stays relayed (OAuth, no typed values).
+- **FR-008:** encrypted `profile_attributes` rows in `storage.service.ts` (same Keystore-held AES-GCM key); values shown
+  only after biometric/PIN (`walletManager.viewProfile`). Profile → "Your details" → `ProfileDetailsScreen`.
+- **FR-009:** `lib/wallet-management.ts` `updateProfile` — inline validation; a change to a field a credential was issued
+  from calls the P2 `invalidateCredential` (API-016) before saving; if that fails nothing is saved.
+- **FR-014:** `reissue` — invalidated credentials only, issuer of the same category (BR-013), stored attributes, same device
+  key (checked against `cnf.jwk`), stored encrypted, API-014 registered. Rejection shows the issuer's reason; the old
+  credential stays revoked. Credential detail → "Request new credential" for a revoked credential.
+- **Tests:** `services/backend/src/__tests__/wallet-management.test.ts` runs the real mobile modules against the backend
+  over HTTP (recorded) and simulated issuers: FT-013, FT-014, FT-019, BRT-032, BRT-033, BRT-034, IT-010, API-014.
+  RN native modules stubbed in `services/backend/test-stubs/`. Backend suite: 148/148.
+- **Web (same rule):** `apps/web/lib/issuers.ts` — the browser wallet calls NADRA/HEC/AU directly with its own
+  key (`NEXT_PUBLIC_{NADRA,HEC,AU}_ISSUER_URL`, default `http://localhost:400x`; all three already allow the web
+  origin) and registers via API-014 (new `/api/v1/credential-records` proxy). The backend's NADRA/HEC/AU relay
+  routes are **removed** (404); only LinkedIn's OAuth relay remains. `GET /credentials` now returns `credentialJti`
+  and the web Requests page matches revoked status on it.
+- **Not yet done:** tap-through on the emulator and in the browser. Note: the stack currently running on
+  :3000/:4000/:400x is the `~/Documents/nexusid-eval` checkout, not this repo.
+
 # ▶ UI polish pass (2026-11-26) — committed
 
 Web + mobile visual pass for the first evaluation. Design rules recorded in `docs/DESIGN.md` §12.
@@ -159,7 +232,7 @@ extension, mobile and sd-jwt. Nothing below was run on a phone.
 | ------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Account recovery               | FR-037, API-011 `/reverify` (all 4 issuers), API-028, API-029, BR-007, BR-024 | No route in the backend or any issuer                                                                                                                  |
 | Issuer revocation              | FR-017, API-041 `POST /revocations`, ALG-008                                  | Not built. Only the holder's own `POST /credentials/:id/revoke` exists                                                                                 |
-| Credential records             | API-014, API-015 (ALG-004), API-016 (FR-013)                                  | Not built. Credentials live under `GET/POST /credentials`                                                                                              |
+| Credential records             | API-014, API-015 (ALG-004), API-016 (FR-013)                                  | Built (P2: API-015/016, P3: API-014). Credentials live under `GET/POST /credentials`                                                                                              |
 | Device challenge               | API-021 `POST /users/challenge`                                               | Not built (`users/login` exists)                                                                                                                       |
 | Device key revocation registry | BR-007, NFR-013                                                               | No model in `schema.prisma`; only credential revocation is checked                                                                                     |
 | ALG-005 expiry cron            | FR-024                                                                        | No timer. Sessions expire lazily when read (`expireIfDue`). Outcome is the same                                                                        |

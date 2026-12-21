@@ -1,12 +1,13 @@
-import type { Request, Response, NextFunction } from 'express';
-import { jwtVerify, errors as JoseErrors } from 'jose';
-import type { ApiResponse } from '@nexusid/types';
+import type { Request, Response, NextFunction } from "express";
+import { jwtVerify, errors as JoseErrors } from "jose";
+import type { ApiResponse } from "@nexusid/types";
+import prisma from "../lib/prisma.js";
 
 // ── Type augmentation ─────────────────────────────────────────────────────────
 // Extend Express Request so downstream handlers can access req.user safely
 
 export interface JWTPayload {
-  sub: string;        // user id
+  sub: string; // user id
   iat: number;
   exp: number;
   [key: string]: unknown;
@@ -25,7 +26,7 @@ declare global {
 function getJWTSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
-    throw new Error('JWT_SECRET environment variable is not set');
+    throw new Error("JWT_SECRET environment variable is not set");
   }
   return new TextEncoder().encode(secret);
 }
@@ -40,12 +41,14 @@ function unauthorizedResponse(message: string): ApiResponse<never> {
 
 // ── Middleware ────────────────────────────────────────────────────────────────
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Role claim carried by Service Provider portal tokens (SRS FR-033). */
-export const VERIFIER_ROLE = 'verifier';
+export const VERIFIER_ROLE = "verifier";
 
 type BearerResult =
-  | { ok: true; payload: JWTPayload }
-  | { ok: false; error: string };
+  { ok: true; payload: JWTPayload } | { ok: false; error: string };
 
 /**
  * Shared Bearer-token check used by every JWT middleware below, so token
@@ -54,31 +57,31 @@ type BearerResult =
 async function verifyBearer(req: Request): Promise<BearerResult> {
   const authHeader = req.headers.authorization;
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return { ok: false, error: 'Missing or malformed Authorization header' };
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return { ok: false, error: "Missing or malformed Authorization header" };
   }
 
   const token = authHeader.slice(7); // strip "Bearer "
 
   if (!token) {
-    return { ok: false, error: 'Token is empty' };
+    return { ok: false, error: "Token is empty" };
   }
 
   try {
     const secret = getJWTSecret();
     const { payload } = await jwtVerify(token, secret, {
-      algorithms: ['HS256'],
+      algorithms: ["HS256"],
     });
 
     // Ensure required sub claim is present
-    if (typeof payload.sub !== 'string' || !payload.sub) {
-      return { ok: false, error: 'Invalid token: missing subject claim' };
+    if (typeof payload.sub !== "string" || !payload.sub) {
+      return { ok: false, error: "Invalid token: missing subject claim" };
     }
 
     return { ok: true, payload: payload as JWTPayload };
   } catch (err) {
     if (err instanceof JoseErrors.JWTExpired) {
-      return { ok: false, error: 'Token has expired' };
+      return { ok: false, error: "Token has expired" };
     }
 
     if (
@@ -86,11 +89,11 @@ async function verifyBearer(req: Request): Promise<BearerResult> {
       err instanceof JoseErrors.JWTInvalid ||
       err instanceof JoseErrors.JWSSignatureVerificationFailed
     ) {
-      return { ok: false, error: 'Invalid token signature' };
+      return { ok: false, error: "Invalid token signature" };
     }
 
     // Unknown error — don't leak internals
-    return { ok: false, error: 'Token verification failed' };
+    return { ok: false, error: "Token verification failed" };
   }
 }
 
@@ -104,7 +107,7 @@ async function verifyBearer(req: Request): Promise<BearerResult> {
 export async function verifyJWT(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> {
   const result = await verifyBearer(req);
 
@@ -114,7 +117,43 @@ export async function verifyJWT(
   }
 
   if (result.payload.role === VERIFIER_ROLE) {
-    res.status(401).json(unauthorizedResponse('Service Provider tokens cannot access End User routes'));
+    res
+      .status(401)
+      .json(
+        unauthorizedResponse(
+          "Service Provider tokens cannot access End User routes",
+        ),
+      );
+    return;
+  }
+
+  // FR-037 / SEC-005 — account recovery bumps the session epoch, which ends
+  // every session issued before it: the lost phone's device JWT and any old
+  // portal session. Tokens minted before epochs existed count as epoch 0.
+  // A subject that is not a UUID has no account row; the route decides.
+  // A database error fails closed (next → 500), never open.
+  let account: { sessionEpoch: number } | null = null;
+  if (UUID_RE.test(result.payload.sub)) {
+    try {
+      account = await prisma.user.findUnique({
+        where: { id: result.payload.sub },
+        select: { sessionEpoch: true },
+      });
+    } catch (err) {
+      next(err);
+      return;
+    }
+  }
+  const tokenEpoch =
+    typeof result.payload.ep === "number" ? result.payload.ep : 0;
+  if (account && account.sessionEpoch !== tokenEpoch) {
+    res
+      .status(401)
+      .json(
+        unauthorizedResponse(
+          "This session ended because the account was recovered. Sign in again.",
+        ),
+      );
     return;
   }
 
@@ -131,7 +170,7 @@ export async function verifyJWT(
 export async function requireVerifierJWT(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> {
   const result = await verifyBearer(req);
 
@@ -141,7 +180,9 @@ export async function requireVerifierJWT(
   }
 
   if (result.payload.role !== VERIFIER_ROLE) {
-    res.status(401).json(unauthorizedResponse('A Service Provider login is required'));
+    res
+      .status(401)
+      .json(unauthorizedResponse("A Service Provider login is required"));
     return;
   }
 
@@ -157,11 +198,11 @@ export async function requireVerifierJWT(
 export async function optionalJWT(
   req: Request,
   _res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> {
   const authHeader = req.headers.authorization;
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
     next();
     return;
   }
@@ -170,7 +211,9 @@ export async function optionalJWT(
 
   try {
     const secret = getJWTSecret();
-    const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
+    const { payload } = await jwtVerify(token, secret, {
+      algorithms: ["HS256"],
+    });
     req.user = payload as JWTPayload;
   } catch {
     // Silently ignore — req.user stays undefined
@@ -188,10 +231,10 @@ export async function optionalJWT(
 export function requireSelf(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): void {
   if (!req.user) {
-    res.status(401).json(unauthorizedResponse('Authentication required'));
+    res.status(401).json(unauthorizedResponse("Authentication required"));
     return;
   }
 
@@ -200,7 +243,7 @@ export function requireSelf(
   if (req.user.sub !== resourceUserId) {
     res.status(403).json({
       success: false,
-      error: 'Access denied: you can only access your own resources',
+      error: "Access denied: you can only access your own resources",
       timestamp: new Date().toISOString(),
     } satisfies ApiResponse<never>);
     return;
@@ -219,16 +262,19 @@ export function requireSelf(
 export async function requireAdmin(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> {
   await verifyJWT(req, res, () => {
-    const admins = (process.env.ADMIN_EMAILS ?? '')
-      .split(',')
+    const admins = (process.env.ADMIN_EMAILS ?? "")
+      .split(",")
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean);
-    const email = typeof req.user?.email === 'string' ? req.user.email.toLowerCase() : '';
+    const email =
+      typeof req.user?.email === "string" ? req.user.email.toLowerCase() : "";
     if (!email || !admins.includes(email)) {
-      res.status(403).json(unauthorizedResponse('Administrator access required'));
+      res
+        .status(403)
+        .json(unauthorizedResponse("Administrator access required"));
       return;
     }
     next();

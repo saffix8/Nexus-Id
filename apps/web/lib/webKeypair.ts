@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // apps/web/lib/webKeypair.ts
 //
 // There is no mobile device available to the web dashboard, but issuing and

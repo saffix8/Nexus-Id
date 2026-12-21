@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // Approve a scanned NexusID QR on the web (SRS FR-003 / FR-036, API-025, ALG-006/007).
 //

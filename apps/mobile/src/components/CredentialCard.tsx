@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // CredentialCard (mobile) — docs/DESIGN.md §5.1. The identity-document look.
 // Never shows raw attribute values — only predicate labels from packages/types.
 import React from 'react';

@@ -1,8 +1,8 @@
-import * as admin from 'firebase-admin';
-import type { Message, MulticastMessage } from 'firebase-admin/messaging';
-import { getMessaging } from 'firebase-admin/messaging';
-import { predicateLabel } from '@nexusid/sd-jwt';
-import prisma from '../lib/prisma.js';
+import * as admin from "firebase-admin";
+import type { Message, MulticastMessage } from "firebase-admin/messaging";
+import { getMessaging } from "firebase-admin/messaging";
+import { predicateLabel } from "@nexusid/sd-jwt";
+import prisma from "../lib/prisma.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -14,6 +14,16 @@ interface SendVerificationRequestParams {
   requested_fields: string[];
   nonce: string;
   expires_at: string;
+}
+
+interface SendCredentialRevokedParams {
+  push_token: string;
+  /** The revoked credential's ID (its signed jti). */
+  credential_id: string;
+  /** Display name, e.g. "NADRA Pakistan identity credential". Never a claim value. */
+  credential_name: string;
+  /** When the entry was added (ISO 8601), so the wallet stores the registry's time. */
+  revoked_at: string;
 }
 
 interface SendResult {
@@ -29,9 +39,9 @@ interface BatchResult {
 
 // ─── FCM error codes that indicate a stale / invalid token ───────────────────
 const STALE_TOKEN_CODES = new Set([
-  'messaging/invalid-registration-token',
-  'messaging/registration-token-not-registered',
-  'messaging/invalid-argument',
+  "messaging/invalid-registration-token",
+  "messaging/registration-token-not-registered",
+  "messaging/invalid-argument",
 ]);
 
 // ─── NotificationService ──────────────────────────────────────────────────────
@@ -55,32 +65,34 @@ class NotificationService {
     const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
 
     if (!projectId || !privateKey || !clientEmail) {
-  console.warn(
-    '[NotificationService] Firebase credentials not configured. ' +
-    'Push notifications are disabled.',
-  );
-  this.initialized = true;
-  return;
-}
+      console.warn(
+        "[NotificationService] Firebase credentials not configured. " +
+          "Push notifications are disabled.",
+      );
+      this.initialized = true;
+      return;
+    }
 
     admin.initializeApp({
       credential: admin.credential.cert({
         projectId,
         // Cloud Run / Railway inject \n literally — unescape it
-        privateKey: privateKey.replace(/\\n/g, '\n'),
+        privateKey: privateKey.replace(/\\n/g, "\n"),
         clientEmail,
       }),
     });
 
     this.initialized = true;
-    console.info('[NotificationService] Firebase Admin SDK initialized.');
+    console.info("[NotificationService] Firebase Admin SDK initialized.");
   }
 
   // ── Private helpers ────────────────────────────────────────────────────────
 
   private get messaging() {
     if (!this.initialized) {
-      throw new Error('[NotificationService] Call initialize() before sending notifications.');
+      throw new Error(
+        "[NotificationService] Call initialize() before sending notifications.",
+      );
     }
     return getMessaging();
   }
@@ -96,10 +108,15 @@ class NotificationService {
         where: { pushToken: token },
         data: { pushToken: null },
       });
-      console.warn(`[NotificationService] Removed stale push token (${token.slice(0, 12)}…)`);
+      console.warn(
+        `[NotificationService] Removed stale push token (${token.slice(0, 12)}…)`,
+      );
     } catch (err) {
       // Non-critical — log and continue
-      console.error('[NotificationService] Failed to remove stale push token:', err);
+      console.error(
+        "[NotificationService] Failed to remove stale push token:",
+        err,
+      );
     }
   }
 
@@ -115,7 +132,9 @@ class NotificationService {
    * Automatically removes the token from the DB if Firebase reports it
    * as invalid / unregistered.
    */
-  async sendVerificationRequest(params: SendVerificationRequestParams): Promise<SendResult> {
+  async sendVerificationRequest(
+    params: SendVerificationRequestParams,
+  ): Promise<SendResult> {
     const {
       push_token,
       verification_request_id,
@@ -130,14 +149,14 @@ class NotificationService {
       token: push_token,
 
       notification: {
-        title: 'Verification Request',
+        title: "Verification Request",
         // Plain language only (NFR-005): the predicate's label, never a code or a value.
-        body: `${verifier_name} wants to confirm: ${requested_fields.map(predicateLabel).join(', ')}`,
+        body: `${verifier_name} wants to confirm: ${requested_fields.map(predicateLabel).join(", ")}`,
       },
 
       // All data values must be strings for FCM
       data: {
-        type: 'VERIFICATION_REQUEST',
+        type: "VERIFICATION_REQUEST",
         verification_request_id,
         verifier_id,
         verifier_name,
@@ -147,10 +166,10 @@ class NotificationService {
       },
 
       android: {
-        priority: 'high',
+        priority: "high",
         notification: {
-          channelId: 'verification_requests',
-          priority: 'max',
+          channelId: "verification_requests",
+          priority: "max",
           defaultSound: true,
           defaultVibrateTimings: true,
         },
@@ -159,14 +178,14 @@ class NotificationService {
       apns: {
         payload: {
           aps: {
-            sound: 'default',
+            sound: "default",
             badge: 1,
             contentAvailable: true,
           },
         },
         headers: {
-          'apns-priority': '10',
-          'apns-push-type': 'alert',
+          "apns-priority": "10",
+          "apns-push-type": "alert",
         },
       },
     };
@@ -176,10 +195,13 @@ class NotificationService {
       return { success: true, message_id: messageId };
     } catch (err: unknown) {
       const fcmErr = err as admin.FirebaseError;
-      const code: string = fcmErr?.code ?? 'unknown';
-      const errorMessage: string = fcmErr?.message ?? 'Unknown FCM error';
+      const code: string = fcmErr?.code ?? "unknown";
+      const errorMessage: string = fcmErr?.message ?? "Unknown FCM error";
 
-      console.error(`[NotificationService] sendVerificationRequest failed (${code}):`, errorMessage);
+      console.error(
+        `[NotificationService] sendVerificationRequest failed (${code}):`,
+        errorMessage,
+      );
 
       if (this.isStaleTokenError(code)) {
         await this.removeStalePushToken(push_token);
@@ -194,33 +216,85 @@ class NotificationService {
   }
 
   /**
+   * FR-018 / NFR-020 — tell the End User a credential was revoked. The notice
+   * names the credential (issuer and type), never a claim value (BR-015). The
+   * wallet does not depend on this arriving: it also reads API-015 on opening.
+   */
+  async sendCredentialRevoked(
+    params: SendCredentialRevokedParams,
+  ): Promise<SendResult> {
+    const { push_token, credential_id, credential_name, revoked_at } = params;
+
+    const message: Message = {
+      token: push_token,
+      notification: {
+        title: "Credential revoked",
+        body: `${credential_name} was revoked by its issuer and can no longer be used.`,
+      },
+      data: {
+        type: "CREDENTIAL_REVOKED",
+        credential_id,
+        credential_name,
+        revoked_at,
+      },
+      android: {
+        priority: "high",
+        notification: { channelId: "credential_status", defaultSound: true },
+      },
+    };
+
+    try {
+      const messageId = await this.messaging.send(message);
+      return { success: true, message_id: messageId };
+    } catch (err: unknown) {
+      const fcmErr = err as admin.FirebaseError;
+      const code: string = fcmErr?.code ?? "unknown";
+      const errorMessage: string = fcmErr?.message ?? "Unknown FCM error";
+
+      console.error(
+        `[NotificationService] sendCredentialRevoked failed (${code}):`,
+        errorMessage,
+      );
+
+      if (this.isStaleTokenError(code)) {
+        await this.removeStalePushToken(push_token);
+        return { success: false, error: `Stale token removed. Code: ${code}` };
+      }
+      return { success: false, error: `${code}: ${errorMessage}` };
+    }
+  }
+
+  /**
    * Notify the user that their verification was received and processed.
    * Fire-and-forget from the caller's perspective (errors are logged, not thrown).
    */
-  async sendVerificationComplete(push_token: string, request_id: string): Promise<void> {
+  async sendVerificationComplete(
+    push_token: string,
+    request_id: string,
+  ): Promise<void> {
     const message: Message = {
       token: push_token,
 
       notification: {
-        title: 'Verification Complete',
-        body: 'Your identity was verified successfully.',
+        title: "Verification Complete",
+        body: "Your identity was verified successfully.",
       },
 
       data: {
-        type: 'VERIFICATION_COMPLETE',
+        type: "VERIFICATION_COMPLETE",
         verification_request_id: request_id,
       },
 
       android: {
-        priority: 'normal',
+        priority: "normal",
         notification: {
-          channelId: 'verification_requests',
+          channelId: "verification_requests",
         },
       },
 
       apns: {
         payload: {
-          aps: { sound: 'default' },
+          aps: { sound: "default" },
         },
       },
     };
@@ -229,9 +303,12 @@ class NotificationService {
       await this.messaging.send(message);
     } catch (err: unknown) {
       const fcmErr = err as admin.FirebaseError;
-      const code: string = fcmErr?.code ?? 'unknown';
+      const code: string = fcmErr?.code ?? "unknown";
 
-      console.error(`[NotificationService] sendVerificationComplete failed (${code}):`, fcmErr?.message);
+      console.error(
+        `[NotificationService] sendVerificationComplete failed (${code}):`,
+        fcmErr?.message,
+      );
 
       if (this.isStaleTokenError(code)) {
         await this.removeStalePushToken(push_token);
@@ -264,12 +341,13 @@ class NotificationService {
       const message: MulticastMessage = {
         tokens: chunk,
         data: payload,
-        android: { priority: 'high' },
-        apns: { headers: { 'apns-priority': '10' } },
+        android: { priority: "high" },
+        apns: { headers: { "apns-priority": "10" } },
       };
 
       try {
-        const batchResponse = await this.messaging.sendEachForMulticast(message);
+        const batchResponse =
+          await this.messaging.sendEachForMulticast(message);
 
         totalSuccess += batchResponse.successCount;
         totalFailure += batchResponse.failureCount;
@@ -279,7 +357,7 @@ class NotificationService {
 
         batchResponse.responses.forEach((resp, idx) => {
           if (!resp.success) {
-            const code = resp.error?.code ?? 'unknown';
+            const code = resp.error?.code ?? "unknown";
             console.warn(
               `[NotificationService] Batch send failed for token[${i + idx}]: ${code}`,
             );
@@ -293,7 +371,10 @@ class NotificationService {
         await Promise.allSettled(stalePurges);
       } catch (err: unknown) {
         const fcmErr = err as admin.FirebaseError;
-        console.error('[NotificationService] sendBatchNotifications chunk error:', fcmErr?.message);
+        console.error(
+          "[NotificationService] sendBatchNotifications chunk error:",
+          fcmErr?.message,
+        );
         totalFailure += chunk.length;
       }
     }

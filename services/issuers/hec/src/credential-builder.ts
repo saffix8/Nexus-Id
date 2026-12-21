@@ -6,7 +6,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-function loadIssuerPrivateKey(): string {
+export function loadIssuerPrivateKey(): string {
   // 1. Prefer env var (for Docker / CI environments)
   if (process.env.HEC_ISSUER_PRIVATE_KEY) {
     return process.env.HEC_ISSUER_PRIVATE_KEY.replace(/\\n/g, "\n");

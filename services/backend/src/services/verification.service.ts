@@ -10,6 +10,9 @@ import {
 import prisma from "../lib/prisma.js";
 import { notificationService } from "./notification.service.js";
 import { pairingService } from "./pairing.service.js";
+import { revocationService } from "./revocation.service.js";
+import type { webcrypto } from "crypto";
+type JsonWebKey = webcrypto.JsonWebKey;
 import {
   decodeSdJwtPayload,
   sdJwtCredentialId,
@@ -112,6 +115,11 @@ export interface SubmitProofResult {
   verifiedAt: string;
 }
 
+/**
+ * Module 6 (Verification History and Logs) — one row of the End User's log.
+ * FE-2 / FR-029: platform name, requested condition, date/time and outcome.
+ * No claim value is ever part of a history row (FR-028 AC3, BR-015).
+ */
 export interface HistoryRecord {
   requestId: string;
   verifierId: string;
@@ -146,6 +154,7 @@ export interface PendingRequest {
   expiresAt: string;
 }
 
+/** Module 6 FE-1 — one page of history plus the totals the client needs to page. */
 export interface HistoryResult {
   data: HistoryRecord[];
   total: number;
@@ -295,6 +304,10 @@ export class VerificationService {
   }
 
   // ─── API-032 POST /request (extension, pairing token) ─────────────────────
+  // Module 7 — Browser Extension Interface, FE-2 (detect and relay a request).
+  // Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+  // Steps: 0 check pairing → 1 check session + nonce + expiry → 2 claim the
+  // session once → 3 push to the phone → 4 audit log → return poll secret.
 
   /**
    * FR-032 — the extension relays a session it detected on a page. The
@@ -347,6 +360,8 @@ export class VerificationService {
 
     // 2. A session is relayed once. The conditional update stops two relays
     // (or a replayed relay) from both succeeding.
+    // MOD-7: only the SHA-256 hash of the poll secret is stored; the plain
+    // secret is returned once to the extension, which needs it for API-033.
     const pollSecret = randomToken();
     const relayedAt = new Date();
     const claimed = await prisma.verificationRequest.updateMany({
@@ -378,12 +393,13 @@ export class VerificationService {
     // 3. Push only to the paired End User's device (FR-019).
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { pushToken: true },
+      select: { pushToken: true, notifyVerificationRequests: true },
     });
 
-    // A notification failure must never fail the relay.
+    // A notification failure must never fail the relay. With the push turned
+    // off in Settings the request still waits in API-034 for the phone's poll.
     let notification_sent = false;
-    if (user?.pushToken) {
+    if (user?.pushToken && user.notifyVerificationRequests) {
       try {
         await notificationService.sendVerificationRequest({
           push_token: user.pushToken,
@@ -418,6 +434,8 @@ export class VerificationService {
       },
     });
 
+    // MOD-7 FE-3: verifierName and predicateLabel come from the backend's own
+    // records, so the extension's notification can't be spoofed by the page.
     return {
       requestId: sessionId,
       pollSecret,
@@ -455,6 +473,9 @@ export class VerificationService {
   }
 
   // ─── API-033 GET /request/:id (extension, poll secret) ────────────────────
+  // Module 7 FE-4 / FE-5: the extension receives the result of the phone's
+  // proof through this poll (the proof goes phone → backend, API-035) and
+  // then forwards it to the website and shows it in the browser.
 
   /** FR-034 — the extension polls the outcome of a request it relayed. */
   async pollForExtension(
@@ -604,9 +625,10 @@ export class VerificationService {
 
   /**
    * ALG-002 VerifyProof. Check order: issuer registered → issuer authorised
-   * for the predicate → not revoked → signature, disclosures, KB-JWT (nonce,
-   * audience, proof age ≤ 60 s), holder binding, credential expiry → the
-   * disclosed claim is exactly the requested predicate and is true.
+   * for the predicate → signature, disclosures, KB-JWT (nonce, audience,
+   * proof age ≤ 60 s), holder binding, credential expiry → revocation
+   * registry (credential or device key) → the disclosed claim is exactly the
+   * requested predicate and is true.
    */
   private async runVerifyProof(
     request: SessionRow,
@@ -653,24 +675,7 @@ export class VerificationService {
       };
     }
 
-    // 4. Revocation (BR-006). Postgres is the source of truth.
-    const credentialJti = sdJwtCredentialId(proof.presentation.sd_jwt);
-    if (credentialJti) {
-      const record = await prisma.credential.findUnique({
-        where: { credentialJti },
-        select: { status: true },
-      });
-      if (record?.status === "revoked") {
-        return {
-          ok: false,
-          code: "CREDENTIAL_REVOKED",
-          message: "This credential has been revoked and cannot be used",
-          issuer: issuerId,
-        };
-      }
-    }
-
-    // 5. Device key of the End User the session was routed to.
+    // 4. Device key of the End User the session was routed to.
     const userRecord = await prisma.user.findUnique({
       where: { id: user_id },
       select: { publicKey: true },
@@ -684,6 +689,40 @@ export class VerificationService {
       };
     }
 
+    // 5. Revocation registry (ALG-002 step 41, NFR-013, BR-006): the credential
+    //    jti, the account's device key, or the holder key the credential is
+    //    bound to (cnf.jwk). Looked up first so that a revoked credential or
+    //    key is reported as REVOKED even when its key-binding signature no
+    //    longer matches the account — e.g. the lost phone after recovery
+    //    (FR-037, BR-007), whose key is no longer the registered one.
+    const credentialJti = sdJwtCredentialId(proof.presentation.sd_jwt);
+    const cnf = payload["cnf"];
+    const holderJwk =
+      cnf && typeof cnf === "object" && "jwk" in cnf
+        ? ((cnf as { jwk?: JsonWebKey }).jwk ?? null)
+        : null;
+    const inRegistry = await revocationService.isRevoked({
+      credentialId: credentialJti,
+      deviceKeys: [userRecord.publicKey, holderJwk],
+    });
+    // Rows revoked before the registry existed (legacy self-revoke route) stay refused.
+    const legacyRevoked =
+      !inRegistry && credentialJti
+        ? (
+            await prisma.credential.findUnique({
+              where: { credentialJti },
+              select: { status: true },
+            })
+          )?.status === "revoked"
+        : false;
+    const revoked: CheckResult = {
+      ok: false,
+      code: "REVOKED",
+      message:
+        "This credential or device key has been revoked and cannot be used",
+      issuer: issuerId,
+    };
+
     // 6. Cryptographic checks; the proof must disclose exactly the predicate.
     const result = await verifyProof(proof, {
       issuerPublicKey: issuerRecord.publicKey,
@@ -692,6 +731,7 @@ export class VerificationService {
       verifierId: request.verifierId ?? "",
       expectedFields: [predicate],
     });
+    if (inRegistry) return revoked; // rejected either way; REVOKED is the reason
     if (!result.valid) {
       const message = result.error ?? "Proof verification failed";
       return {
@@ -701,6 +741,7 @@ export class VerificationService {
         issuer: issuerId,
       };
     }
+    if (legacyRevoked) return revoked;
 
     // 7. The issuer-signed predicate must hold.
     if (result.verifiedFields[predicate] !== true) {
@@ -835,7 +876,19 @@ export class VerificationService {
   }
 
   // ─── API-038 GET /history (device JWT) ────────────────────────────────────
+  //
+  // Module 6 — Verification History and Logs (Scope v3.0)
+  // Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+  //   FE-1 getHistory()          chronological log, newest first   (FR-028)
+  //   FE-2 the HistoryRecord map  platform, condition, time, outcome (FR-029)
+  //   FE-3 deleteHistoryEntry() / clearHistory()                    (FR-030)
+  // The mobile app and the web portal both read this same data, which is how
+  // FR-028 AC1 ("both show the same entries") is met.
 
+  /**
+   * MOD-6 FE-1 / FE-2 — one page of the End User's verification log.
+   * `page` starts at 1. count and findMany run in parallel to save a round trip.
+   */
   async getHistory(
     user_id: string,
     page: number,
@@ -846,7 +899,11 @@ export class VerificationService {
     // Requests routed to this user via pairing (incl. expired ones).
     // Pending requests live on /pending.
     // Entries the user deleted (FR-030) are hidden here but kept for the SP log (BR-023).
-    const where = { userId: user_id, status: { not: "pending" }, userDeletedAt: null };
+    const where = {
+      userId: user_id,
+      status: { not: "pending" },
+      userDeletedAt: null,
+    };
 
     const [total, requests] = await Promise.all([
       prisma.verificationRequest.count({ where }),
@@ -856,12 +913,16 @@ export class VerificationService {
           result: { select: { issuer: true, verifiedAt: true } },
           verifier: { select: { displayName: true } },
         },
+        // FR-028 AC2: newest first.
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
     ]);
 
+    // FE-2: turn each DB row into what the History screen shows. decidedAt is
+    // whichever of completedAt / rejectedAt is set, so it is null for a
+    // request that expired without an answer.
     const data: HistoryRecord[] = requests.map((r) => {
       const predicate = sessionPredicate(r);
       return {
@@ -886,9 +947,22 @@ export class VerificationService {
    * API-039 (FR-030): remove one entry from the End User's own history.
    * Soft delete — the Service Provider log and the audit log keep it (BR-023).
    */
-  async deleteHistoryEntry(user_id: string, request_id: string): Promise<{ deleted: number }> {
+  async deleteHistoryEntry(
+    user_id: string,
+    request_id: string,
+  ): Promise<{ deleted: number }> {
+    // MOD-6 FE-3: setting userDeletedAt hides the row from getHistory().
+    // The where clause also checks userId, so a user can never delete someone
+    // else's entry, and skips pending requests (still being answered) and rows
+    // already deleted. updateMany is used so "not mine" and "not found" both
+    // end as count 0 → the same 404, without revealing which one it was.
     const { count } = await prisma.verificationRequest.updateMany({
-      where: { id: request_id, userId: user_id, status: { not: "pending" }, userDeletedAt: null },
+      where: {
+        id: request_id,
+        userId: user_id,
+        status: { not: "pending" },
+        userDeletedAt: null,
+      },
       data: { userDeletedAt: new Date() },
     });
     if (count === 0) {
@@ -899,8 +973,15 @@ export class VerificationService {
 
   /** API-040 (FR-030): clear the End User's whole history (soft delete, BR-023). */
   async clearHistory(user_id: string): Promise<{ deleted: number }> {
+    // MOD-6 FE-3: same soft delete as above for all of this user's finished
+    // requests at once. Clearing an already empty history is not an error;
+    // it simply returns { deleted: 0 }.
     const { count } = await prisma.verificationRequest.updateMany({
-      where: { userId: user_id, status: { not: "pending" }, userDeletedAt: null },
+      where: {
+        userId: user_id,
+        status: { not: "pending" },
+        userDeletedAt: null,
+      },
       data: { userDeletedAt: new Date() },
     });
     return { deleted: count };

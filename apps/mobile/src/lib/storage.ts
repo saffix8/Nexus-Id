@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Opens the encrypted on-device store (storage.service.ts owns the logic).
 //
 // initialize() is a no-op while the key is loaded, so it is called on every access:

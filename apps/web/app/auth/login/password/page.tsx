@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // End User email + password sign-in — fallback for SCR-013 QR sign-in (/auth/login),
 // e.g. before the phone app is signed in, or after losing the phone.
@@ -85,6 +86,10 @@ export default function PasswordLoginPage({
             className="font-medium text-accent-text hover:underline"
           >
             Create one
+          </Link>
+          <span className="mx-2 text-border-strong">·</span>
+          <Link href="/auth/recover" className="hover:text-foreground">
+            Lost your phone?
           </Link>
           <span className="mx-2 text-border-strong">·</span>
           <Link href="/auth/provider-login" className="hover:text-foreground">

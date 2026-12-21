@@ -5,5 +5,5 @@
     "skipLibCheck": true
   },
   "include": ["App.tsx", "index.js", "src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["node_modules", "android", "ios", "src/services/notification.service.ts"]
+  "exclude": ["node_modules", "android", "ios"]
 }

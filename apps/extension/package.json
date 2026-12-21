@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "build:docker": "node build.mjs --target=docker"
   },
   "devDependencies": {
     "@types/chrome": "0.3.7"

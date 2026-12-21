@@ -38,6 +38,8 @@ const CreateSessionSchema = z.object({
 });
 
 // API-032: what the extension read from the page's integration snippet.
+// Module 7 FE-2: content.js reads data-session-id / data-nonce from the page,
+// the background worker adds the page URL and sends all three here.
 const RelayRequestSchema = z.object({
   sessionId: z.string().uuid("sessionId must be a UUID"),
   nonce: z.string().min(1, "nonce is required").max(512),
@@ -64,6 +66,9 @@ const SubmitProofSchema = z.object({
   }),
 });
 
+// Module 6 FE-1 (API-038): ?page & ?limit arrive as strings. Missing values
+// default to page 1 and 20 rows; limit is capped at 100 so one call cannot
+// pull an unbounded list.
 const HistoryQuerySchema = z.object({
   page: z
     .string()
@@ -168,8 +173,13 @@ router.get(
 // The browser extension relays a session it detected on a page. Authenticated
 // by the extension's pairing token only — the SP's API key never reaches the
 // browser. Returns a poll secret for API-033.
+// Module 7 — Browser Extension Interface, FE-2 (detect + relay) and FE-3 (the
+// reply carries the platform name/condition the extension shows in its
+// notification). Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
 // ---------------------------------------------------------------------------
 
+// MOD-7 FE-2: no verifyJWT here; the x-pairing-token header is the only
+// credential, and the service rejects it with 409 if the browser isn't paired.
 router.post(
   "/request",
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -202,8 +212,15 @@ router.post(
 // ---------------------------------------------------------------------------
 // GET /api/v1/verification/request/:id — API-033 (FR-034, FR-045)
 // Polled by the browser extension with the poll secret it got from API-032.
+// Module 7 FE-4 / FE-5: this is how the outcome of the phone's proof gets
+// back to the browser. The phone submits the proof to the backend (API-035),
+// the backend verifies it, and the extension picks up only the outcome here
+// and forwards it to the website's page. The proof itself never passes
+// through the browser.
 // ---------------------------------------------------------------------------
 
+// MOD-7 FE-4: the poll secret proves this browser is the one that relayed the
+// request; it is sent in a header so it never ends up in access logs as a URL.
 router.get(
   "/request/:id",
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -359,6 +376,10 @@ router.get(
 // ---------------------------------------------------------------------------
 // GET /api/v1/verification/history
 // Returns this user's paginated verification history.
+// Module 6 — Verification History and Logs, FE-1 & FE-2 (API-038, FR-028/029)
+// Module owner (Scope v3.0 work division): Khuzaifa Baseer (232061)
+// verifyJWT puts the signed-in user in req.user, so the user ID always comes
+// from the token and never from the request.
 // ---------------------------------------------------------------------------
 
 router.get(
@@ -385,6 +406,8 @@ router.get(
       const { page, limit } = parsed.data;
       const result = await verificationService.getHistory(user_id, page, limit);
 
+      // Paging info sits next to `data` (not inside it) so clients that only
+      // read `data` (the mobile app) still get a plain array.
       res.status(200).json({
         success: true,
         data: result.data,
@@ -407,8 +430,10 @@ router.get(
 // DELETE /api/v1/verification/history/:id — API-039 (FR-030)
 // DELETE /api/v1/verification/history     — API-040 (FR-030)
 // Soft delete from the End User's own view; the SP log is kept (BR-023).
+// Module 6 FE-3 — delete one entry / clear the whole history.
 // ---------------------------------------------------------------------------
 
+// MOD-6 FE-3: answerRoute (above) validates :id and reads the user from the JWT.
 router.delete(
   "/history/:id",
   verifyJWT,
@@ -417,6 +442,8 @@ router.delete(
   ),
 );
 
+// MOD-6 FE-3: no :id means "clear everything". The app asks for confirmation
+// before calling this (FR-030 AC3).
 router.delete(
   "/history",
   verifyJWT,

@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/routes/issuers.route.ts
 import { Router } from "express";
 import prisma from "../lib/prisma.js";

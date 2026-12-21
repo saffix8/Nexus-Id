@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // apps/web/lib/webVault.ts
 //
 // At-rest protection for the web stand-in holder (SRS CON-009, and the spirit

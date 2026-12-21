@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // Pure display helpers.
 
 /** "2027-12-31T…" → "12/2027". */

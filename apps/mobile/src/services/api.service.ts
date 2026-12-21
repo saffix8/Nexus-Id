@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 import axios, {
   AxiosInstance,
   AxiosRequestConfig,
@@ -289,7 +290,10 @@ class ApiService {
       const body = response.data as Record<string, unknown> | null;
       if (body && typeof body === 'object' && 'success' in body) {
         if (body.success === false) {
-          throw new ApiError(String(body.error ?? 'Request failed.'), response.status);
+          throw new ApiError(
+            String(body.error ?? 'Request failed.'),
+            response.status,
+          );
         }
         if ('data' in body) return body.data as T;
       }
@@ -299,9 +303,15 @@ class ApiService {
       const axiosErr = err as AxiosError<{ error?: string; message?: string }>;
       if (axiosErr.response) {
         const data = axiosErr.response.data;
-        throw new ApiError(data?.error ?? data?.message ?? axiosErr.message, axiosErr.response.status);
+        throw new ApiError(
+          data?.error ?? data?.message ?? axiosErr.message,
+          axiosErr.response.status,
+        );
       }
-      throw new NetworkError('Unable to reach the server. Check your connection.', 'NO_CONNECTION');
+      throw new NetworkError(
+        'Unable to reach the server. Check your connection.',
+        'NO_CONNECTION',
+      );
     }
   }
 
@@ -316,62 +326,156 @@ class ApiService {
     return data.token;
   }
 
+  /**
+   * API-029 (FR-037): registers this new phone's public key with the single-use
+   * recovery code from the web portal. Unauthenticated — the code is the
+   * credential. Saves the returned session token.
+   */
+  async recoveryRegisterDevice(body: {
+    challenge: string;
+    public_key: string;
+    signature: string;
+    push_token: string;
+    device_info: Record<string, unknown>;
+  }): Promise<import('../lib/recovery').RecoveryRegistration> {
+    await this.clearToken(); // never send an old session with the code
+    const data = await this.request<
+      import('../lib/recovery').RecoveryRegistration
+    >({
+      method: 'POST',
+      url: '/recovery/devices',
+      data: body,
+    });
+    await this.saveToken(data.token);
+    return data;
+  }
+
   /** Registers this device's Keystore public key (PEM) for the signed-in user. */
   async updateMyPublicKey(publicKeyPem: string): Promise<void> {
-    await this.request<null>({ method: 'PUT', url: '/users/me/public-key', data: { public_key: publicKeyPem } });
+    await this.request<null>({
+      method: 'PUT',
+      url: '/users/me/public-key',
+      data: { public_key: publicKeyPem },
+    });
   }
 
   /** Requests routed to this user that await approval (UC-004). */
   async getPendingRequests(): Promise<PendingRequestDTO[]> {
-    return this.request<PendingRequestDTO[]>({ method: 'GET', url: '/verification/pending' });
+    return this.request<PendingRequestDTO[]>({
+      method: 'GET',
+      url: '/verification/pending',
+    });
   }
 
+  // ─── Module 6: Verification History and Logs (FE-1 to FE-3) ──────────────
+  // The three calls below are used by store/history.store.ts. All of them are
+  // authenticated with the device JWT, so a user only ever sees or deletes
+  // their own entries.
+
   /** API-038 history, newest first. */
+  // MOD-6 FE-1: first page of 50 entries is enough for the History tab.
   async getHistory(page = 1, limit = 50): Promise<HistoryRecordDTO[]> {
-    return this.request<HistoryRecordDTO[]>({ method: 'GET', url: '/verification/history', params: { page, limit } });
+    return this.request<HistoryRecordDTO[]>({
+      method: 'GET',
+      url: '/verification/history',
+      params: { page, limit },
+    });
   }
 
   /** API-039 (FR-030): hide one entry from this user's history (SP log kept, BR-023). */
+  // MOD-6 FE-3: the ID is URL-encoded before it goes into the path.
   async deleteHistoryEntry(requestId: string): Promise<void> {
-    await this.request<unknown>({ method: 'DELETE', url: `/verification/history/${encodeURIComponent(requestId)}` });
+    await this.request<unknown>({
+      method: 'DELETE',
+      url: `/verification/history/${encodeURIComponent(requestId)}`,
+    });
   }
 
   /** API-040 (FR-030): clear this user's history. */
+  // MOD-6 FE-3: same endpoint as getHistory but with DELETE and no ID.
   async clearHistory(): Promise<void> {
-    await this.request<unknown>({ method: 'DELETE', url: '/verification/history' });
+    await this.request<unknown>({
+      method: 'DELETE',
+      url: '/verification/history',
+    });
   }
 
   /** API-037 (FR-025): no valid credential carries the requested predicate. */
   async failVerification(requestId: string): Promise<void> {
-    await this.request<unknown>({ method: 'POST', url: `/verification/fail/${encodeURIComponent(requestId)}` });
+    await this.request<unknown>({
+      method: 'POST',
+      url: `/verification/fail/${encodeURIComponent(requestId)}`,
+    });
   }
 
-  async checkRevocation(credentialId: string): Promise<{ revoked?: boolean; status?: string }> {
-    return this.request({ method: 'GET', url: `/credentials/${encodeURIComponent(credentialId)}/revocation` });
+  /** API-015 (FR-018, ALG-004): the revoked credentials among these IDs (jti values, at most 100). */
+  async revocationStatus(
+    credentialIds: string[],
+  ): Promise<{ credential_id: string; revoked_at: string }[]> {
+    return this.request({
+      method: 'POST',
+      url: '/credential-records/revocation-status',
+      data: { credential_ids: credentialIds },
+    });
   }
 
-  async nadraVerify(cnic: string, phone: string): Promise<{ session_id: string }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/nadra/verify', data: { cnic, phone } });
+  /** API-016 (FR-013): the attribute behind this credential was updated, so invalidate it. */
+  async invalidateCredential(
+    credentialId: string,
+  ): Promise<{ revoked_at: string }> {
+    return this.request({
+      method: 'POST',
+      url: `/credential-records/${encodeURIComponent(credentialId)}/invalidate`,
+    });
   }
 
-  async nadraVerifyOtp(sessionId: string, otp: string): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/nadra/verify-otp', data: { session_id: sessionId, otp } });
+  /**
+   * API-014 (FR-007 AC4): register a stored credential's metadata — its ID,
+   * issuer, category and expiry. No attribute or claim value is sent (BR-011).
+   * Already registered (409) counts as done.
+   */
+  async registerCredentialRecord(meta: {
+    credential_id: string;
+    issuer_id: string;
+    category: string;
+    expires_at: string;
+  }): Promise<void> {
+    try {
+      await this.request<unknown>({
+        method: 'POST',
+        url: '/credential-records',
+        data: {
+          credential_id: meta.credential_id,
+          issuer_id: meta.issuer_id,
+          category: meta.category,
+          expires_at: meta.expires_at,
+        },
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.statusCode === 409) return;
+      throw err;
+    }
   }
 
-  async hecVerify(body: { degree_number: string; university: string; student_name: string }): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/hec/verify', data: body });
-  }
-
-  async auScrape(body: { username: string; password: string }): Promise<{ credential: SDJWTCredential }> {
-    return this.requestLoose({ method: 'POST', url: '/credentials/au/scrape', data: body, timeout: 60_000 });
-  }
+  // Attribute issuance (API-003 … API-006) is not here: it goes from the phone
+  // to the issuer directly (issuer.service.ts, IF-001, BR-010/BR-011).
+  // LinkedIn stays relayed: OAuth, no attribute values are entered.
 
   async linkedinAuthUrl(): Promise<{ auth_url: string }> {
-    return this.requestLoose({ method: 'GET', url: '/credentials/linkedin/auth-url' });
+    return this.requestLoose({
+      method: 'GET',
+      url: '/credentials/linkedin/auth-url',
+    });
   }
 
-  async linkedinStatus(): Promise<{ status: string; credential?: SDJWTCredential }> {
-    return this.requestLoose({ method: 'GET', url: '/credentials/linkedin/status' });
+  async linkedinStatus(): Promise<{
+    status: string;
+    credential?: SDJWTCredential;
+  }> {
+    return this.requestLoose({
+      method: 'GET',
+      url: '/credentials/linkedin/status',
+    });
   }
 
   // ── Issuers ───────────────────────────────────────────────────────────────
@@ -402,15 +506,17 @@ export interface PendingRequestDTO {
 }
 
 /** GET /verification/history row (verification.service.ts getHistory). */
+// MOD-6 FE-2: every field the History screen needs for one entry. There is no
+// claim value here on purpose: only the condition and the outcome are stored.
 export interface HistoryRecordDTO {
-  requestId: string;
+  requestId: string; // session ID; also the key used to delete the entry (FE-3)
   verifierId: string;
-  verifierName: string;
-  predicate: string;
-  predicateLabel: string;
-  decidedAt: string | null;
-  outcome: string;
-  issuer: string | null;
+  verifierName: string; // platform name shown in the row
+  predicate: string; // condition code, e.g. AGE_OVER_18
+  predicateLabel: string; // readable condition, e.g. "Over 18"
+  decidedAt: string | null; // null when the request expired unanswered
+  outcome: string; // VERIFIED / DECLINED / FAILED / EXPIRED
+  issuer: string | null; // issuer of the credential used, when verified
   status: string;
   created_at: string;
 }

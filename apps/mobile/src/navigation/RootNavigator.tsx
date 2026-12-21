@@ -13,12 +13,14 @@ import { navigationRef } from './navigationRef';
 import { TabBar } from './TabBar';
 import type { RootStackParamList, TabParamList } from './types';
 import { SignInScreen } from '../screens/SignInScreen';
+import { RecoverScreen } from '../screens/RecoverScreen';
 import { LockScreen } from '../screens/LockScreen';
 import { WalletScreen } from '../screens/WalletScreen';
 import { HistoryScreen } from '../screens/HistoryScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { CredentialDetailScreen } from '../screens/CredentialDetailScreen';
 import { AddCredentialScreen } from '../screens/AddCredentialScreen';
+import { ProfileDetailsScreen } from '../screens/ProfileDetailsScreen';
 import { ScanScreen } from '../screens/ScanScreen';
 import { RequestScreen } from '../screens/RequestScreen';
 import { ProofScreen } from '../screens/ProofScreen';
@@ -159,11 +161,14 @@ export function RootNavigator() {
       }}
     >
       {!signedIn ? (
-        <Stack.Screen
-          name="SignIn"
-          component={SignInScreen}
-          options={{ animation: 'fade' }}
-        />
+        <>
+          <Stack.Screen
+            name="SignIn"
+            component={SignInScreen}
+            options={{ animation: 'fade' }}
+          />
+          <Stack.Screen name="Recover" component={RecoverScreen} />
+        </>
       ) : !unlocked ? (
         <Stack.Screen
           name="Lock"
@@ -182,6 +187,7 @@ export function RootNavigator() {
             component={CredentialDetailScreen}
           />
           <Stack.Screen name="AddCredential" component={AddCredentialScreen} />
+          <Stack.Screen name="ProfileDetails" component={ProfileDetailsScreen} />
           <Stack.Screen
             name="Scan"
             component={ScanScreen}

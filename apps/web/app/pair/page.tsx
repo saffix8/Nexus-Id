@@ -1,4 +1,5 @@
 "use client";
+// Authored by Hussain Abdullah
 
 // Landing page for NexusID QR links: extension pairing (FR-003) and portal sign-in (FR-036, t=SIGN_IN).
 //

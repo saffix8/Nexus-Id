@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // apps/web/lib/webWallet.ts
 //
 // Browser-side credential store for the web stand-in holder.

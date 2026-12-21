@@ -33,7 +33,14 @@ export function checkRequest(request: PendingRequestDTO, credential: SDJWTCreden
 }
 
 /** Step 2 — selective disclosure + KB-JWT signed by the Keystore key (biometric prompt). */
-export async function buildProof(request: PendingRequestDTO, credential: SDJWTCredential, userId: string): Promise<Proof> {
+export async function buildProof(
+  request: PendingRequestDTO,
+  credential: SDJWTCredential,
+  userId: string,
+  revoked: ReadonlySet<string>,
+): Promise<Proof> {
+  // FR-018 AC3 / BR-006: refuse a revoked credential before the Keystore is touched.
+  if (revoked.has(credential.id)) throw new ProofStepError('check', 'This credential was revoked by its issuer.');
   const { default: cryptoService, SigningError } = await import('../services/crypto.service');
   try {
     return await cryptoService.generateProofForVerification({

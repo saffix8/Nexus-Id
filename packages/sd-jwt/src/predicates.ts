@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 /**
  * Predicate claim catalog (SRS FR-005, BR-021).
  *

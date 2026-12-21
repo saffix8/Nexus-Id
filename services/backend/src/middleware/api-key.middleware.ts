@@ -10,6 +10,7 @@ import prisma from "../lib/prisma.js";
 import { failure } from "../lib/response.js";
 import { hashApiKey } from "../services/verifier-account.service.js";
 import { requireVerifierJWT } from "./auth.middleware.js";
+import { verifierRateLimit } from "./rate-limit.middleware.js";
 
 declare global {
   namespace Express {
@@ -50,7 +51,8 @@ export async function requireApiKey(
     }
 
     req.verifier = verifier;
-    next();
+    // NFR-019: every API-key request counts against this provider's budget.
+    verifierRateLimit(req, res, next);
   } catch (err) {
     next(err);
   }

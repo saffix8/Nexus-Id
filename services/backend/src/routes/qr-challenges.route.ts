@@ -1,3 +1,4 @@
+// Authored by Hussain Abdullah
 // services/backend/src/routes/qr-challenges.route.ts
 //
 // /api/v1/qr-challenges — single-use QR challenges (SRS IF-003: API-023,

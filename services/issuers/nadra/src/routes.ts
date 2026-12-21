@@ -1,8 +1,12 @@
-import { Router, type Request, type Response } from 'express';
-import { z } from 'zod';
-import { v4 as uuidv4 } from 'uuid';
-import { nadraClient, NadraVerificationError, type NadraPersonData } from './verisys-client';
-import { buildCredential, CredentialBuildError } from './credential-builder';
+import { Router, type Request, type Response } from "express";
+import { z } from "zod";
+import { v4 as uuidv4 } from "uuid";
+import {
+  nadraClient,
+  NadraVerificationError,
+  type NadraPersonData,
+} from "./verisys-client";
+import { buildCredential, CredentialBuildError } from "./credential-builder";
 
 const router = Router();
 
@@ -35,25 +39,33 @@ function generateOTP(): string {
 // ── Input schemas ──────────────────────────────────────────────────────────
 
 const verifySchema = z.object({
-  cnic:  z.string().regex(/^\d{5}-\d{7}-\d$/, 'CNIC must be in format 12345-1234567-1'),
-  phone: z.string().min(10, 'Phone number too short').max(15, 'Phone number too long'),
+  cnic: z
+    .string()
+    .regex(/^\d{5}-\d{7}-\d$/, "CNIC must be in format 12345-1234567-1"),
+  phone: z
+    .string()
+    .min(10, "Phone number too short")
+    .max(15, "Phone number too long"),
 });
 
 const verifyOtpSchema = z.object({
-  session_id:      z.string().uuid('Invalid session_id'),
-  otp:             z.string().length(6, 'OTP must be 6 digits').regex(/^\d+$/, 'OTP must be numeric'),
-  user_public_key: z.string().min(100, 'Invalid RSA public key'),
+  session_id: z.string().uuid("Invalid session_id"),
+  otp: z
+    .string()
+    .length(6, "OTP must be 6 digits")
+    .regex(/^\d+$/, "OTP must be numeric"),
+  user_public_key: z.string().min(100, "Invalid RSA public key"),
 });
 
 // ── POST /verify ───────────────────────────────────────────────────────────
 
-router.post('/verify', async (req: Request, res: Response) => {
+router.post("/verify", async (req: Request, res: Response) => {
   const parsed = verifySchema.safeParse(req.body);
 
   if (!parsed.success) {
     return res.status(400).json({
       success: false,
-      error:   parsed.error.errors[0]?.message ?? 'Validation failed',
+      error: parsed.error.errors[0]?.message ?? "Validation failed",
       timestamp: new Date().toISOString(),
     });
   }
@@ -75,31 +87,35 @@ router.post('/verify', async (req: Request, res: Response) => {
     });
 
     // In sandbox mode, log OTP for testing. Never do this in production.
-    if (process.env.NADRA_USE_SANDBOX === 'true') {
-      console.log(`[SANDBOX] OTP for session ${sessionId}: ${otp}`);
+    if (process.env.NADRA_USE_SANDBOX === "true") {
+      // The expiry lets the Demo Console (apps/demo-console) show a countdown.
+      const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+      console.log(
+        `[SANDBOX] OTP for session ${sessionId}: ${otp} (expires ${expires})`,
+      );
     }
 
     // In production: send OTP via NADRA's SMS gateway or your own SMS service
 
     return res.status(200).json({
-      success:    true,
-      data:       { session_id: sessionId, status: 'otp_sent' },
-      timestamp:  new Date().toISOString(),
+      success: true,
+      data: { session_id: sessionId, status: "otp_sent" },
+      timestamp: new Date().toISOString(),
     });
   } catch (err) {
     if (err instanceof NadraVerificationError) {
       return res.status(422).json({
         success: false,
-        error:   err.message,
-        code:    err.code,
+        error: err.message,
+        code: err.code,
         timestamp: new Date().toISOString(),
       });
     }
 
-    console.error('[NADRA /verify] Unexpected error:', err);
+    console.error("[NADRA /verify] Unexpected error:", err);
     return res.status(500).json({
-      success:   false,
-      error:     'Internal server error',
+      success: false,
+      error: "Internal server error",
       timestamp: new Date().toISOString(),
     });
   }
@@ -107,13 +123,13 @@ router.post('/verify', async (req: Request, res: Response) => {
 
 // ── POST /verify-otp ───────────────────────────────────────────────────────
 
-router.post('/verify-otp', async (req: Request, res: Response) => {
+router.post("/verify-otp", async (req: Request, res: Response) => {
   const parsed = verifyOtpSchema.safeParse(req.body);
 
   if (!parsed.success) {
     return res.status(400).json({
       success: false,
-      error:   parsed.error.errors[0]?.message ?? 'Validation failed',
+      error: parsed.error.errors[0]?.message ?? "Validation failed",
       timestamp: new Date().toISOString(),
     });
   }
@@ -124,8 +140,8 @@ router.post('/verify-otp', async (req: Request, res: Response) => {
 
   if (!session) {
     return res.status(404).json({
-      success:   false,
-      error:     'Session not found or expired. Please restart verification.',
+      success: false,
+      error: "Session not found or expired. Please restart verification.",
       timestamp: new Date().toISOString(),
     });
   }
@@ -134,16 +150,16 @@ router.post('/verify-otp', async (req: Request, res: Response) => {
   if (sessionAge > SESSION_TTL_MS) {
     sessions.delete(session_id);
     return res.status(410).json({
-      success:   false,
-      error:     'Session expired. Please restart verification.',
+      success: false,
+      error: "Session expired. Please restart verification.",
       timestamp: new Date().toISOString(),
     });
   }
 
   if (session.otp !== otp) {
     return res.status(401).json({
-      success:   false,
-      error:     'Invalid OTP. Please check and try again.',
+      success: false,
+      error: "Invalid OTP. Please check and try again.",
       timestamp: new Date().toISOString(),
     });
   }
@@ -152,27 +168,30 @@ router.post('/verify-otp', async (req: Request, res: Response) => {
   sessions.delete(session_id);
 
   try {
-    const credential = await buildCredential(session.nadraData, user_public_key);
+    const credential = await buildCredential(
+      session.nadraData,
+      user_public_key,
+    );
 
     return res.status(200).json({
-      success:   true,
-      data:      { credential },
+      success: true,
+      data: { credential },
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
     if (err instanceof CredentialBuildError) {
-      console.error('[NADRA /verify-otp] Credential build error:', err.message);
+      console.error("[NADRA /verify-otp] Credential build error:", err.message);
       return res.status(500).json({
-        success:   false,
-        error:     'Failed to issue credential. Please try again.',
+        success: false,
+        error: "Failed to issue credential. Please try again.",
         timestamp: new Date().toISOString(),
       });
     }
 
-    console.error('[NADRA /verify-otp] Unexpected error:', err);
+    console.error("[NADRA /verify-otp] Unexpected error:", err);
     return res.status(500).json({
-      success:   false,
-      error:     'Internal server error',
+      success: false,
+      error: "Internal server error",
       timestamp: new Date().toISOString(),
     });
   }
@@ -182,24 +201,24 @@ router.post('/verify-otp', async (req: Request, res: Response) => {
 // Exposes NADRA issuer public key so the backend verifier can validate
 // credentials issued by this service.
 
-router.get('/.well-known/jwks.json', async (_req: Request, res: Response) => {
+router.get("/.well-known/jwks.json", async (_req: Request, res: Response) => {
   const publicKeyPem = process.env.NADRA_ISSUER_PUBLIC_KEY;
 
   if (!publicKeyPem) {
-    return res.status(503).json({ error: 'Issuer public key not configured' });
+    return res.status(503).json({ error: "Issuer public key not configured" });
   }
 
   // RFC 7517 JWK (n/e). x5c is for X.509 certificate chains, not bare keys.
   try {
-    const { importSPKI, exportJWK } = await import('jose');
+    const { importSPKI, exportJWK } = await import("jose");
     const { kty, n, e } = await exportJWK(
-      await importSPKI(publicKeyPem, 'RS256', { extractable: true }),
+      await importSPKI(publicKeyPem, "RS256", { extractable: true }),
     );
     return res.status(200).json({
-      keys: [{ kty, n, e, use: 'sig', alg: 'RS256', kid: 'nadra-key-v1' }],
+      keys: [{ kty, n, e, use: "sig", alg: "RS256", kid: "nadra-key-v1" }],
     });
   } catch {
-    return res.status(500).json({ error: 'Issuer public key is malformed' });
+    return res.status(500).json({ error: "Issuer public key is malformed" });
   }
 });
 

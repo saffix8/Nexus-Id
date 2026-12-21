@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>Citizen · Meridian</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <main class="container page">
+      <ol class="steps" aria-label="Progress">
+        <li class="done">Service</li>
+        <li class="current" aria-current="step">Eligibility</li>
+        <li class="">Activation</li>
+      </ol>
+      <div class="layout">
+        <section class="card info" aria-labelledby="page-title">
+          <p class="eyebrow">Meridian Citizen · Resident services</p>
+          <h1 id="page-title">Services for Pakistani nationals</h1>
+          <p class="lead">Some services are reserved for citizens: local-rate tariffs, national savings schemes, overseas-remittance products. Confirm nationality without handing over your CNIC.</p>
+          <h3>What Meridian learns</h3>
+          <ul>
+          <li>That NADRA records you as a Pakistani national.</li>
+          <li>Not your CNIC number, address or family details.</li>
+          </ul>
+          <h3>What you need</h3>
+          <ul>
+          <li>A NADRA credential in your NexusID wallet.</li>
+          </ul>
+          <p class="proof-note">Nationality comes from NADRA's signature on the credential, not from anything you type in.</p>
+        </section>
+        <section id="flow" aria-label="Verification"></section>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/citizen.ts"></script>
+  </body>
+</html>

@@ -36,6 +36,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import prisma from "../lib/prisma.js";
 import { verifyDeviceSignature } from "../lib/device-signature.js";
 import { browserLabelOf } from "../lib/user-agent.js";
+import { demoLog } from "../lib/demo-log.js";
 import { issueToken } from "../controllers/web-auth.controller.js";
 import {
   AppError,
@@ -211,6 +212,18 @@ class QrChallengeService {
         ? await prisma.devicePairing.create({ data })
         : await prisma.portalSignIn.create({ data });
 
+    const qrPayload = buildQrPayload(purpose, row.id, code);
+    // Dev-only: the Demo Console shows this link so a pairing / sign-in can be
+    // completed without DevTools. Only the QR link is logged, never the
+    // pairing or poll token.
+    demoLog("QR", {
+      purpose,
+      challengeId: row.id,
+      qrPayload,
+      expiresAt: expiresAt.toISOString(),
+      browserLabel: data.browserLabel,
+    });
+
     return {
       challengeId: row.id,
       purpose,
@@ -219,7 +232,7 @@ class QrChallengeService {
         ? { pairingToken: secret }
         : { pollToken: secret }),
       expiresAt: expiresAt.toISOString(),
-      qrPayload: buildQrPayload(purpose, row.id, code),
+      qrPayload,
     };
   }
 

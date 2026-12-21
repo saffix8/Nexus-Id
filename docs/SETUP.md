@@ -20,7 +20,7 @@
 | LinkedIn issuer       | `services/issuers/linkedin`                                                     | 4004       | Node 20 (sandbox by default, no LinkedIn app needed) |
 | ML service            | `services/ml` (Flask, `app.py`)                                                 | 5001       | Python 3.11 or 3.12                                  |
 | Web portal            | `apps/web` (Next.js 14)                                                         | 3000       | Node 20                                              |
-| Demo shop ("Shop A")  | `apps/demo-shop` (Vite)                                                         | 3001       | Node 20                                              |
+| Meridian demo sites   | `apps/demo-shop` (Vite, 6 scenario pages)                                       | 3001       | Node 20                                              |
 | Chrome extension      | `apps/extension` (MV3, built into `apps/extension/dist`)                        | —          | Google Chrome                                        |
 | Android wallet        | `apps/mobile` (React Native 0.88, **standalone install, not an npm workspace**) | Metro 8081 | **Node 22**, JDK 17 or 21, Android SDK 37            |
 
@@ -235,7 +235,7 @@ Then fill the empty secrets: `JWT_SECRET` must be the **same** value in `service
 | `services/issuers/linkedin/.env`                                    | `PORT=4004`, `LINKEDIN_USE_SANDBOX=true`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI`, `BACKEND_URL`, `INTERNAL_SERVICE_SECRET`                                                                                                                      | Sandbox placeholders work. For real OAuth, ask the repo owner privately or create an app at linkedin.com/developers |
 | `services/issuers/hec/.env`, `services/issuers/air-university/.env` | `PORT`, `HEC_API_KEY`, `HEC_BASE_URL` / `AU_USE_SANDBOX`, `ALLOWED_ORIGINS`                                                                                                                                                                                                      | Reference only. These two services don't load `.env`. Export a variable to override it. Defaults = simulated data   |
 | `apps/web/.env.local`                                               | `NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1`, `JWT_SECRET`                                                                                                                                                                                                                 | Same `JWT_SECRET` as the backend                                                                                    |
-| `apps/demo-shop/.env`                                               | `NEXUSID_API_URL`, `SHOP_A_API_KEY=nxk_shop_a_demo_key_2026`                                                                                                                                                                                                                     | Reference only (Vite doesn't load it into the server routes). The default key is the one `seed:demo` registers      |
+| `apps/demo-shop/.env`                                               | `NEXUSID_API_URL`, `SHOP_A_API_KEY` (Marketplace); optional `MERIDIAN_<SITE>_API_KEY` overrides                                                                                                                                                                                                                     | Reference only (Vite doesn't load it into the server routes). The default key is the one `seed:demo` registers      |
 | `services/ml/.env`                                                  | `ML_PORT=5001`, `ML_MODEL_PATH=models/fraud_model.pkl`, `NODE_ENV`, `DATABASE_URL` (optional)                                                                                                                                                                                    | Defaults work                                                                                                       |
 | `apps/mobile`                                                       | no env file: the backend URL is in `apps/mobile/src/config.ts`                                                                                                                                                                                                                   | See §11.3                                                                                                           |
 | `apps/mobile/android/app/google-services.json`                      | Firebase config for push notifications                                                                                                                                                                                                                                           | Ask the repo owner privately. **Never commit it**                                                                   |
@@ -288,17 +288,17 @@ npx prisma generate       --schema=services/backend/prisma/schema.prisma
 Order matters: the seed creates the issuer registry rows, and the key script fills in their public keys.
 
 ```bash
-npm run seed:demo          # issuer registry (4 issuers) + Service Provider "Shop A" + API key + AGE_OVER_18. Idempotent
+npm run seed:demo          # issuer registry (4 issuers) + the 6 Meridian Service Providers + API keys + predicates. Idempotent (re-run after pulling new seed changes)
 npm run keys:generate      # RSA-2048 keys → services/issuers/<name>/.keys/ (gitignored), public keys → issuer_registry,
                            # NADRA key pair → services/issuers/nadra/.env. Never rotates existing keys
 ```
 
-The seed prints the Shop A login and API key:
+The seed prints every provider's API key. Meridian Marketplace (the original "Shop A" record):
 
 |              |                                                                                    |
 | ------------ | ---------------------------------------------------------------------------------- |
 | Portal login | `shop-a@nexusid.demo` / `ShopA-Demo-2026`                                          |
-| API key      | `nxk_shop_a_demo_key_2026` (Shop A's default, so `apps/demo-shop` needs no config) |
+| API key      | `nxk_shop_a_demo_key_2026` (default, so `apps/demo-shop` needs no config) |
 
 `npm run db:seed` is the older base seed (issuer registry + a "demo" verifier with key `demo_api_key_12345`). It isn't needed for the demo.
 To rotate an issuer's keys, delete its `.keys/` folder (and the two `NADRA_ISSUER_*` lines for NADRA), then run `keys:generate` again.
@@ -322,14 +322,33 @@ node -e "import('@nexusid/sd-jwt/issuer').then(()=>console.log('sd-jwt ok'))"
 One command (from the repo root):
 
 ```bash
-bash dev-start.sh            # Postgres, backend, web, Shop A, 4 issuers, ML
+bash dev-start.sh            # Postgres, backend, web, Meridian, 4 issuers, ML
 bash dev-start.sh --mobile   # + Android emulator (NexusID_Lite) + Metro on Node 22
 bash dev-stop.sh             # stop everything (add --db to also stop Postgres)
 ```
 
 It starts Postgres if needed, then each service in the background. Logs are in **`.dev-logs/<name>.log`**
-(`backend`, `web`, `shop-a`, `nadra`, `hec`, `au`, `linkedin`, `ml`, `metro`, `emulator`). The NADRA sandbox OTP is printed in
-`tail -f .dev-logs/nadra.log`. A service whose port is busy is skipped.
+(`backend`, `web`, `meridian`, `console`, `nadra`, `hec`, `au`, `linkedin`, `ml`, `metro`, `emulator`). A service whose port is busy is skipped.
+
+**Demo Console — http://localhost:3002** (dev only, `127.0.0.1` only, `apps/demo-console`). Everything you used to read from a
+terminal, a DB query or DevTools, on one page that refreshes every 2 s:
+
+| Tab | Shows |
+| --- | --- |
+| Demo values | NADRA sandbox OTP + countdown, extension pairing link, QR sign-in link (copy / open), demo logins and sandbox inputs, a **test verification request** (Shop A's API key; the paired extension picks it up on this page) |
+| Live activity | Verification sessions + results (nonce, outcome, issuer, proof hash, time), audit log, used nonces, fraud flags |
+| Accounts & devices | Users + device-key fingerprints, credentials as the server stores them (metadata keys only), pairings, QR sign-ins |
+| Phone | Emulator / phone status over adb, **Fingerprint ✓** / wrong finger (`adb emu finger touch 1/2`), wake + unlock (PIN 1234), open / restart the app, back / home, type the live pairing link into the phone's Paste-code box, Start emulator / Start Metro, an opt-in screen snapshot you can click to tap, and `phone` in the Logs tab (logcat) |
+| Stack | Health of every service, issuer JWKS key vs backend registry key (catches placeholder keys from seeding with issuers down) |
+| Logs | Tail of any `.dev-logs/*.log`, filter, errors only, OTP / demo lines highlighted |
+| Tools | SD-JWT decoder (recent proofs one click away: disclosures vs `_sd` digests, `sd_hash`, key binding), `demo:reset` with dry run |
+
+The QR links and proofs reach it because `dev-start.sh` runs the backend with `DEMO_CONSOLE_LOG=1`, which prints one
+`[DEMO] QR …` / `[DEMO] PROOF …` line to `backend.log` (`services/backend/src/lib/demo-log.ts`, off in production). The OTP is
+still in `.dev-logs/nadra.log` too. The top bar always shows a **Fingerprint** button while an emulator is connected, and an
+**Extension active / not found** chip: the console checks that the NexusID content script runs in *this* browser. Pair,
+approve and open the console in the same Chrome profile. Start Metro from the console needs `apps/mobile/node_modules`
+(`cd apps/mobile && nvm use && npm ci`). Run it alone with `node apps/demo-console/server.mjs` (port: `DEMO_CONSOLE_PORT`).
 
 Or start the parts by hand, each in its own terminal:
 
@@ -366,7 +385,7 @@ Then in the browser:
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | http://localhost:3000                                                               | Landing page                                                       |
 | http://localhost:3000/login → **Service Provider sign-in** (`/auth/provider-login`) | Log in as `shop-a@nexusid.demo` / `ShopA-Demo-2026` → SP dashboard |
-| http://localhost:3001                                                               | Shop A checkout with the "Verify age with NexusID" panel           |
+| http://localhost:3001                                                               | Meridian hub: 6 scenario pages (see "Meridian demo sites")         |
 
 Run `npm run demo:reset` once to fill the SP dashboard with ~24 past verifications.
 
@@ -435,7 +454,7 @@ bash apps/mobile/scripts/build-apk.sh install    # emulator (x86_64)
 
 For a physical phone, build for ARM: `cd apps/mobile/android && ./gradlew installDebug -PreactNativeArchitectures=arm64-v8a`.
 
-On the phone: register, set up the fingerprint, add a credential (NADRA, OTP from `.dev-logs/nadra.log`), then scan the extension's QR.
+On the phone: register, set up the fingerprint, add a credential (NADRA, OTP from the Demo Console at `localhost:3002`), then scan the extension's QR.
 
 ### 11.6 Windows + WSL
 
@@ -444,13 +463,40 @@ install Node 22 for Windows, and run §11 in PowerShell with Android Studio's SD
 
 ---
 
+## Meridian demo sites (`apps/demo-shop`, :3001)
+
+One hub and six scenario pages. Each page is its own NexusID Service Provider, so the phone shows which site is asking.
+Re-run `npm run seed:demo` after pulling (it adds the providers; it never deletes anything).
+
+| Page                | Provider (portal login `<site>@nexusid.demo` / `ShopA-Demo-2026`) | API key                           | Predicates                                  | Credential needed |
+| ------------------- | ------------------------------------------------------------------ | --------------------------------- | ------------------------------------------- | ----------------- |
+| `/marketplace.html` | Meridian Marketplace (`shop-a@…`)                                  | `nxk_shop_a_demo_key_2026`        | `AGE_OVER_18`, `AGE_OVER_21`                | NADRA             |
+| `/academy.html`     | Meridian Academy                                                   | `nxk_meridian_academy_demo_2026`  | `DEGREE_BACHELOR_OR_HIGHER`                 | HEC               |
+| `/scholars.html`    | Meridian Scholars                                                  | `nxk_meridian_scholars_demo_2026` | `CGPA_AT_LEAST_2_0` / `3_0` / `3_5`         | Air University    |
+| `/campus.html`      | Meridian Campus                                                    | `nxk_meridian_campus_demo_2026`   | `ENROLLED_CURRENT`                          | Air University    |
+| `/credit.html`      | Meridian Credit                                                    | `nxk_meridian_credit_demo_2026`   | `EMPLOYMENT_ACTIVE`                         | LinkedIn          |
+| `/citizen.html`     | Meridian Citizen                                                   | `nxk_meridian_citizen_demo_2026`  | `NATIONALITY_PAKISTANI`                     | NADRA             |
+
+How it works: the browser sends only a scenario id and a predicate to Meridian's own server routes
+(`apps/demo-shop/server/shop-api.ts`), which hold the API keys and the allowed predicates, open the session (API-030),
+and re-read the outcome (API-031) before accepting the action (`POST /shop-api/complete`). Engine:
+`src/scenario.ts`; each page is a small config in `src/pages/*.ts`. To add a scenario: add the provider to
+`MERIDIAN_PROVIDERS` in `services/backend/src/db/seed-demo.ts`, a row in `SCENARIOS` in `server/shop-api.ts`, a page
+HTML + `src/pages/<id>.ts`, an entry in `SITES` (`src/site.ts`) and in `vite.config.ts` `input`.
+A page shows "No credential can confirm this" on the phone when the wallet holds no credential with that predicate.
+
+## Phone: emulator, Metro and the wallet
+
+`bash dev-mobile.sh` starts the emulator, unlocks it, starts Metro and opens the app; `bash dev-stop.sh` stops it all.
+See `docs/MOBILE_DEV.md` (commands) and `docs/EMULATOR.md` (setup, why cold boot, teammates).
+
 ## 12. The full demo flow (smoke test)
 
-1. SP portal: Shop A dashboard open, `AGE_OVER_18` set under Requirements
+1. SP portal: Meridian Marketplace dashboard open (`shop-a@nexusid.demo`), `AGE_OVER_18` / `AGE_OVER_21` under Requirements
 2. Extension paired with the phone (popup says **Paired**)
-3. Open Shop A (http://localhost:3001) → click **Verify age** → the extension shows "Check your phone"
+3. Open Meridian Marketplace (http://localhost:3001/marketplace.html) → the panel opens a session → the extension shows "Check your phone"
 4. Phone: request appears → **Approve with fingerprint** → Verified
-5. Shop A unlocks **Place order**. The extension shows **Verified**. The SP dashboard gets a new **VERIFIED** row within ~2 s
+5. Meridian unlocks **Place order**. The extension shows **Verified**. The SP dashboard gets a new **VERIFIED** row within ~2 s
 6. Repeat with **Decline**, and once without answering (expires after 120 s)
 
 If all 6 work, the setup is complete.
@@ -458,7 +504,7 @@ If all 6 work, the setup is complete.
 Reset the demo data between runs:
 
 ```bash
-npm run demo:reset                          # re-seeds Shop A, clears its sessions + admin@nexusid.com's, adds ~24 past verifications
+npm run demo:reset                          # re-seeds all Meridian providers, clears their sessions + admin@nexusid.com's, adds ~24 past verifications
 npm run demo:reset -- --email you@x.pk      # another End User
 npm run demo:reset -- --dry-run             # show what would change
 ```
@@ -489,8 +535,8 @@ It keeps users, credentials, device keys and pairings, and never touches the sch
 | Gradle: `Unsupported class file major version`                          | Wrong Java. `java -version` must be 17 or 21, and `JAVA_HOME` must point to it                                                                                                                    |
 | Gradle / Metro errors about Node version                                | `apps/mobile` needs Node 22: `cd apps/mobile && nvm use`                                                                                                                                          |
 | Metro: `Unable to resolve module`                                       | `npm start -- --reset-cache`                                                                                                                                                                      |
-| Emulator freezes the laptop                                             | Cold boot only (no Quick Boot snapshots). `apps/mobile/scripts/emulator.sh` already does this                                                                                                     |
-| Extension does nothing on Shop A                                        | Rebuild + reload the extension, reload the page, and check the popup says Paired                                                                                                                  |
+| Emulator freezes or lags the laptop                                     | Start it only with `bash apps/mobile/scripts/emulator.sh` (never Android Studio's ▶), run `… emulator.sh --check`, see `docs/EMULATOR.md` §5 |
+| Extension does nothing on a Meridian page                                      | Rebuild + reload the extension, reload the page, and check the popup says Paired                                                                                                                  |
 | No push notification on the phone                                       | `google-services.json` is missing or wrong, or the `FIREBASE_*` backend variables are empty. Check notifications are allowed for NexusID                                                          |
 | Windows: very slow / file changes not detected                          | The repo is under `/mnt/c`. Move it to `~/` inside WSL                                                                                                                                            |
 
@@ -519,10 +565,10 @@ Never commit `.env*` (except `.env.example` files), `*.pem`, `*.jwk`, `*.keystor
 | -------------------------------- | --------------------------------------------------------------- |
 | `npm run setup`                  | `bash scripts/bootstrap.sh`                                     |
 | `npm run doctor`                 | `bash scripts/doctor.sh`                                        |
-| `npm run seed:demo`              | Issuer registry + Shop A (idempotent)                           |
+| `npm run seed:demo`              | Issuer registry + 6 Meridian providers (idempotent)                           |
 | `npm run keys:generate`          | Issuer RSA keys + registry public keys + NADRA `.env` keys      |
 | `npm run demo:reset`             | Clean demo state with history (pass flags after `--`)           |
 | `npm run db:migrate`             | `prisma migrate dev` in the backend (new migrations only)       |
 | `npm run db:seed`                | Older base seed (not needed for the demo)                       |
-| `npm run dev`                    | Backend + web + Shop A only (use `dev-start.sh` for everything) |
+| `npm run dev`                    | Backend + web + Meridian only (use `dev-start.sh` for everything) |
 | `npm test` / `npm run typecheck` | All workspaces                                                  |

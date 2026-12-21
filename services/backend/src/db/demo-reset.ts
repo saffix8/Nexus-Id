@@ -21,7 +21,8 @@ import "dotenv/config";
 import { createHash, randomBytes } from "crypto";
 import {
   seedIssuers,
-  seedShopA,
+  seedMeridian,
+  meridianVerifierIds,
   seedPrisma as prisma,
   SHOP_A,
 } from "./seed-demo.js";
@@ -127,7 +128,7 @@ async function main(): Promise<void> {
     shopId = shop.id;
   } else {
     await seedIssuers();
-    shopId = (await seedShopA()).id;
+    shopId = (await seedMeridian()).id;
   }
 
   const user = await prisma.user.findUnique({
@@ -138,8 +139,12 @@ async function main(): Promise<void> {
     console.warn(`\n⚠ No End User with email ${email}. Only Shop A is reset.`);
 
   // 2. Sessions to clear: Shop A's and the demo user's (any provider).
+  const siteIds = await meridianVerifierIds();
   const where = {
-    OR: [{ verifierId: shopId }, ...(user ? [{ userId: user.id }] : [])],
+    OR: [
+      { verifierId: { in: [shopId, ...siteIds] } },
+      ...(user ? [{ userId: user.id }] : []),
+    ],
   };
   const requests = await prisma.verificationRequest.findMany({
     where,

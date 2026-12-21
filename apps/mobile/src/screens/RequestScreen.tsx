@@ -30,7 +30,7 @@ export function RequestScreen({ route, navigation }: Props) {
   const [remaining, setRemaining] = useState(() => secondsLeft(fromStore));
   const [approving, setApproving] = useState(false);
   const [declining, setDeclining] = useState(false);
-  const { credentials, revoked, loaded, loadCredentials } = useCredentialsStore();
+  const { credentials, revoked, loaded, error: walletError, loadCredentials } = useCredentialsStore();
 
   useEffect(() => {
     useSessionStore.getState().markSeen(requestId);
@@ -69,6 +69,14 @@ export function RequestScreen({ route, navigation }: Props) {
     return (
       <Screen onBack={navigation.goBack} title="Request">
         <ErrorState title="Request unavailable" message={loadError} onRetry={() => navigation.goBack()} actionLabel="Back to wallet" />
+      </Screen>
+    );
+  }
+  // The wallet could not be opened: say so instead of claiming no credential matches.
+  if (walletError) {
+    return (
+      <Screen onBack={navigation.goBack} title="Request">
+        <ErrorState title="Wallet unavailable" message={walletError} onRetry={() => void loadCredentials()} actionLabel="Try again" />
       </Screen>
     );
   }

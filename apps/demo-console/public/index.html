@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>NexusID Demo Console</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="6" fill="#3B6FE8" />
+          <path
+            d="M8 16V8l8 8V8"
+            stroke="#fff"
+            stroke-width="2"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>NexusID <b>Demo Console</b></span>
+        <span
+          class="dev-pill"
+          title="Listens on 127.0.0.1 only. Never run in production."
+          >DEV ONLY</span
+        >
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button role="tab" data-tab="demo" aria-selected="true">
+          Demo values
+        </button>
+        <button role="tab" data-tab="activity">Live activity</button>
+        <button role="tab" data-tab="accounts">Accounts &amp; devices</button>
+        <button role="tab" data-tab="phone">Phone</button>
+        <button role="tab" data-tab="stack">Stack</button>
+        <button role="tab" data-tab="logs">Logs</button>
+        <button role="tab" data-tab="tools">Tools</button>
+      </nav>
+      <div class="topstatus">
+        <button id="finger-top" class="btn primary sm" hidden title="adb emu finger touch 1: approves the fingerprint prompt on the emulator">
+          Fingerprint
+        </button>
+        <span id="ext-chip" class="pill muted" role="button" tabindex="0">Extension …</span>
+        <span id="stack-summary" class="pill muted">Stack …</span>
+        <span id="refresh" class="faint mono">—</span>
+      </div>
+    </header>
+
+    <div id="db-banner" class="banner danger" hidden></div>
+
+    <main>
+      <!-- ── A: Demo values ───────────────────────────────────────────── -->
+      <section id="tab-demo" class="tab" role="tabpanel">
+        <div class="grid g3">
+          <article class="card hero" id="otp-card">
+            <div class="eyebrow">NADRA sandbox OTP</div>
+            <div id="otp-main" class="empty">
+              No OTP yet. Add a NADRA credential (CNIC → Send code) and it
+              appears here.
+            </div>
+            <details id="otp-older" hidden>
+              <summary>Earlier codes</summary>
+              <ul class="list" id="otp-list"></ul>
+            </details>
+          </article>
+
+          <article class="card hero" id="pair-card">
+            <div class="eyebrow">Extension pairing link</div>
+            <div id="pair-main" class="empty">
+              Open the extension popup → Pair device. The link appears here.
+            </div>
+          </article>
+
+          <article class="card hero" id="signin-card">
+            <div class="eyebrow">QR sign-in link (web portal)</div>
+            <div id="signin-main" class="empty">
+              Open localhost:3000/auth/login. The sign-in link appears here.
+            </div>
+          </article>
+        </div>
+
+        <div class="grid g2">
+          <article class="card">
+            <div class="card-head">
+              <h2>Test verification request</h2>
+              <span class="faint"
+                >as Shop A, through its API key (API-030)</span
+              >
+            </div>
+            <p class="muted small">
+              Creates a session and puts the integration element on this page.
+              The paired extension picks it up just like on the Shop A site, so
+              you can run the whole flow from here.
+            </p>
+            <div class="row">
+              <select id="test-predicate" aria-label="Predicate"></select>
+              <button class="btn primary" id="test-start">Start request</button>
+            </div>
+            <div id="test-result"></div>
+            <div id="test-slot"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Demo accounts &amp; sandbox inputs</h2>
+            </div>
+            <div id="accounts-static"></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Latest verification sessions</h2>
+            <button class="link" data-goto="activity">All activity →</button>
+          </div>
+          <div id="sessions-mini"></div>
+        </article>
+      </section>
+
+      <!-- ── B: Live activity ─────────────────────────────────────────── -->
+      <section id="tab-activity" class="tab" role="tabpanel" hidden>
+        <div class="kpis" id="kpis"></div>
+        <article class="card">
+          <div class="card-head">
+            <h2>Verification sessions &amp; results</h2>
+            <span class="faint"
+              >verification_requests + verification_results</span
+            >
+          </div>
+          <div id="sessions"></div>
+        </article>
+        <div class="grid g2">
+          <article class="card">
+            <div class="card-head">
+              <h2>Audit log</h2>
+              <input
+                id="audit-filter"
+                class="input sm"
+                placeholder="Filter event type…"
+                aria-label="Filter audit log"
+              />
+            </div>
+            <div id="audit" class="scroll"></div>
+          </article>
+          <div class="stack">
+            <article class="card">
+              <div class="card-head">
+                <h2>Used nonces</h2>
+                <span class="faint">single-use, BR-005</span>
+              </div>
+              <div id="nonces" class="scroll short"></div>
+            </article>
+            <article class="card">
+              <div class="card-head">
+                <h2>Fraud flags</h2>
+                <span class="faint">ML risk scores</span>
+              </div>
+              <div id="fraud"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── B: Accounts & devices ────────────────────────────────────── -->
+      <section id="tab-accounts" class="tab" role="tabpanel" hidden>
+        <article class="card">
+          <div class="card-head">
+            <h2>Users &amp; device keys</h2>
+            <span class="faint">users.public_key fingerprint (SHA-256)</span>
+          </div>
+          <div id="users"></div>
+        </article>
+        <article class="card">
+          <div class="card-head">
+            <h2>Credentials, as the server sees them</h2>
+            <span class="faint">metadata only, no claim values (BR-015)</span>
+          </div>
+          <div id="credentials"></div>
+        </article>
+        <div class="grid g2">
+          <article class="card">
+            <div class="card-head">
+              <h2>Browser pairings</h2>
+              <span class="faint">device_pairings</span>
+            </div>
+            <div id="pairings"></div>
+          </article>
+          <article class="card">
+            <div class="card-head">
+              <h2>QR sign-ins</h2>
+              <span class="faint">portal_sign_ins</span>
+            </div>
+            <div id="signins"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ── Phone / emulator ─────────────────────────────────────────── -->
+      <section id="tab-phone" class="tab" role="tabpanel" hidden>
+        <div class="phone-grid">
+          <div class="stack">
+            <article class="card">
+              <div class="card-head"><h2>Phone status</h2><span class="faint">adb · checked every 5 s</span></div>
+              <div id="phone-status"></div>
+            </article>
+            <article class="card">
+              <div class="card-head"><h2>Controls</h2><span class="faint">no terminal needed</span></div>
+              <div class="eyebrow">Biometric prompt (step 8)</div>
+              <div class="row wrap">
+                <button class="btn primary big" data-phone="finger" data-needs-emu="1">Fingerprint ✓</button>
+                <button class="btn" data-phone="finger-wrong" data-needs-emu="1">Wrong finger</button>
+              </div>
+              <div class="eyebrow">App</div>
+              <div class="row wrap">
+                <button class="btn" data-phone="launch" data-needs-app="1">Open NexusID</button>
+                <button class="btn" data-phone="restart" data-needs-app="1">Restart app</button>
+                <button class="btn" data-phone="unlock">Wake + unlock (PIN)</button>
+              </div>
+              <div class="eyebrow">Navigation</div>
+              <div class="row wrap">
+                <button class="btn" data-phone="back">Back</button>
+                <button class="btn" data-phone="home">Home</button>
+                <button class="btn" data-phone="swipe-up">Swipe up</button>
+              </div>
+              <div class="eyebrow">Pairing</div>
+              <div class="row wrap">
+                <button class="btn" id="phone-link">Type pairing link on phone</button>
+              </div>
+              <p class="faint small">
+                On the phone: Scan → Paste code → tap the text box, then press this. It types the live link from the
+                Demo values tab. Click anywhere on the mirror to tap the phone there.
+              </p>
+            </article>
+          </div>
+          <article class="card mirror-card">
+            <div class="card-head">
+              <h2>Screen</h2>
+              <div class="row" style="margin: 0">
+                <button class="btn sm" id="mirror-snap">Snapshot</button>
+                <label class="check"><input type="checkbox" id="mirror-auto" /> Auto-refresh (3 s)</label>
+              </div>
+            </div>
+            <p class="faint small">
+              Click the picture to tap the phone there. Off by default: each capture is heavy for the emulator, and its
+              own window already shows the screen. <span id="mirror-meta" class="mono"></span>
+            </p>
+            <div class="mirror">
+              <img id="phone-screen" alt="Phone screen" hidden />
+              <div id="phone-screen-empty" class="empty">Press Snapshot to see the phone screen here.</div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ── C: Stack ─────────────────────────────────────────────────── -->
+      <section id="tab-stack" class="tab" role="tabpanel" hidden>
+        <article class="card">
+          <div class="card-head">
+            <h2>Services</h2>
+            <span class="faint">checked every 5 s</span>
+          </div>
+          <div id="health" class="health-grid"></div>
+          <p class="faint small">
+            Start everything with <code>bash dev-start.sh</code>, stop with
+            <code>bash dev-stop.sh</code>.
+          </p>
+        </article>
+        <article class="card">
+          <div class="card-head">
+            <h2>Issuer keys: live JWKS vs backend registry</h2>
+            <button class="btn sm" id="jwks-refresh">Re-check</button>
+          </div>
+          <div id="jwks"></div>
+          <p class="faint small">
+            A mismatch means the issuer's key changed after seeding. Fix with
+            <code>npm run seed:demo</code> (or the reset in Tools).
+          </p>
+        </article>
+      </section>
+
+      <!-- ── C: Logs ──────────────────────────────────────────────────── -->
+      <section id="tab-logs" class="tab" role="tabpanel" hidden>
+        <article class="card">
+          <div class="card-head">
+            <div class="row">
+              <select id="log-name" aria-label="Service log"></select>
+              <input
+                id="log-filter"
+                class="input sm"
+                placeholder="Filter…"
+                aria-label="Filter log lines"
+              />
+              <label class="check"
+                ><input type="checkbox" id="log-errors" /> Errors only</label
+              >
+              <label class="check"><input type="checkbox" id="log-health" checked /> Hide health checks</label>
+              <label class="check"
+                ><input type="checkbox" id="log-follow" checked /> Follow</label
+              >
+            </div>
+            <span class="faint mono" id="log-meta"></span>
+          </div>
+          <pre id="log" class="log" tabindex="0" aria-live="off"></pre>
+        </article>
+      </section>
+
+      <!-- ── D: Tools ─────────────────────────────────────────────────── -->
+      <section id="tab-tools" class="tab" role="tabpanel" hidden>
+        <article class="card">
+          <div class="card-head">
+            <h2>SD-JWT decoder</h2>
+            <span class="faint">header, payload, disclosures, key binding</span>
+          </div>
+          <div class="row wrap" id="proof-picks"></div>
+          <textarea
+            id="sdjwt-input"
+            class="input mono"
+            rows="4"
+            placeholder="Paste an SD-JWT presentation (issuer-JWT~disclosure~…~KB-JWT) or pick a recent proof above"
+          ></textarea>
+          <div class="row">
+            <button class="btn primary" id="sdjwt-decode">Decode</button
+            ><span id="sdjwt-msg" class="muted small"></span>
+          </div>
+          <div id="sdjwt-out"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Reset demo data</h2>
+            <span class="faint">npm run demo:reset</span>
+          </div>
+          <p class="muted small">
+            Re-seeds the issuer registry and Shop A, deletes Shop A's and the
+            demo user's verification sessions and QR sign-ins, then backfills
+            about 24 past Shop A verifications. Keeps users, credentials, device
+            keys, pairings and audit logs. Never touches the schema.
+          </p>
+          <div class="row">
+            <button class="btn" id="reset-dry">Dry run</button>
+            <button class="btn danger" id="reset-run">Reset demo data…</button>
+          </div>
+          <pre id="reset-out" class="log short" hidden></pre>
+        </article>
+      </section>
+    </main>
+
+    <dialog id="confirm">
+      <form method="dialog">
+        <h3 id="confirm-title"></h3>
+        <p id="confirm-body" class="muted"></p>
+        <div class="row end">
+          <button value="cancel" class="btn">Cancel</button>
+          <button value="ok" class="btn danger" id="confirm-ok">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

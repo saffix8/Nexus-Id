@@ -1,0 +1,304 @@
+/* Meridian — a quieter, editorial look on top of style.css.
+   The NexusID panel stays dark so it still reads as a third-party widget. */
+
+:root {
+  --shop-bg: #f6f4ef;
+  --shop-card: #ffffff;
+  --shop-border: #e4dfd3;
+  --shop-text: #121a2b;
+  --shop-muted: #4a5163;
+  --shop-faint: #6c7284;
+  --shop-brand: #17233d;
+  --shop-brand-hover: #0b1426;
+  --gold: #a98450;
+  --gold-soft: #f1e9d8;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+h1,
+h2.display,
+.hero h1,
+.logo-text {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.site-header {
+  background: var(--shop-card);
+  border-bottom: 1px solid var(--shop-border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.logo {
+  color: var(--shop-brand);
+  font-weight: 600;
+}
+
+.logo-mark {
+  background: none;
+  width: auto;
+  height: auto;
+  color: var(--gold);
+}
+
+.logo-text {
+  font-size: 22px;
+  letter-spacing: 0.02em;
+}
+
+.nav {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nav a {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13.5px;
+}
+
+.nav a[aria-current="page"] {
+  color: var(--shop-brand);
+  background: var(--gold-soft);
+  font-weight: 600;
+}
+
+.nx-badge {
+  flex: none;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--shop-faint);
+  border: 1px solid var(--shop-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.site-footer .container {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ─── Hub ────────────────────────────────────────────────────────────────── */
+
+.hero {
+  padding: 56px 0 40px;
+  max-width: 720px;
+}
+
+.hero .eyebrow,
+.info .eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 12px;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.hero h1 {
+  font-size: 44px;
+  line-height: 1.1;
+  margin: 8px 0 16px;
+}
+
+.hero p {
+  font-size: 17px;
+  color: var(--shop-muted);
+  margin: 0 0 12px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 24px;
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
+}
+
+.tile:hover {
+  border-color: var(--gold);
+  transform: translateY(-2px);
+}
+
+.tile h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.tile p {
+  margin: 0;
+  color: var(--shop-muted);
+}
+
+.tile dl {
+  margin: 8px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--shop-border);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.tile dt {
+  color: var(--shop-faint);
+}
+
+.tile dd {
+  margin: 0;
+}
+
+.tile .go {
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--shop-brand);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.how {
+  margin: 48px 0 0;
+  padding: 28px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 24px;
+}
+
+.how h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.how p {
+  margin: 0;
+  color: var(--shop-muted);
+  font-size: 14px;
+}
+
+.how .n {
+  font-family: var(--serif);
+  font-size: 28px;
+  color: var(--gold);
+}
+
+/* ─── Scenario pages ─────────────────────────────────────────────────────── */
+
+.info {
+  padding: 32px 32px 28px;
+}
+
+.info h1 {
+  font-size: 34px;
+  margin: 6px 0 12px;
+}
+
+.info .lead {
+  color: var(--shop-muted);
+  font-size: 16px;
+  margin: 0 0 20px;
+}
+
+.info h3 {
+  margin: 22px 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--shop-faint);
+}
+
+.info ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--shop-muted);
+}
+
+.info li + li {
+  margin-top: 6px;
+}
+
+.proof-note {
+  margin-top: 22px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--gold-soft);
+  color: #5b4521;
+  font-size: 13.5px;
+}
+
+.picker {
+  margin: 0;
+  padding: 16px 20px;
+  display: grid;
+  gap: 10px;
+}
+
+.picker legend {
+  padding: 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--shop-faint);
+}
+
+.pick {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--shop-border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pick:has(input:checked) {
+  border-color: var(--shop-brand);
+  background: #f8f6f0;
+}
+
+.pick input {
+  margin-top: 4px;
+  accent-color: var(--shop-brand);
+}
+
+.pick-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.pick-text small {
+  color: var(--shop-faint);
+}
+
+@media (max-width: 860px) {
+  .header-row {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .nx-badge {
+    display: none;
+  }
+  .hero h1 {
+    font-size: 34px;
+  }
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}

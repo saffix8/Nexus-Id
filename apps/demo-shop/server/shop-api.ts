@@ -1,37 +1,83 @@
 /**
- * Shop A's own server routes (Node side only — loaded by vite.config.ts, never
- * imported by anything under src/, so the API key cannot reach the browser
+ * Meridian's own server routes (Node side only — loaded by vite.config.ts, never
+ * imported by anything under src/, so the API keys cannot reach the browser
  * bundle).
  *
- *   POST /shop-api/session              → API-030, returns the integration snippet data
- *   GET  /shop-api/session/:id/outcome  → API-031, returns the session outcome
- *   POST /shop-api/order                → re-checks API-031 server-side, then "places" the order
+ *   POST /shop-api/session              → API-030, body { scenario, predicate }
+ *   GET  /shop-api/session/:id/outcome  → API-031, ?scenario=<id>
+ *   POST /shop-api/complete             → re-checks API-031 server-side, then
+ *                                         accepts the order / application / claim
  *
- * The page never talks to the NexusID backend directly. Page events from the
- * extension (`nexusid:result`) are only a hint; the order is accepted only when
- * this server reads VERIFIED from API-031 with the API key (FR-045).
+ * Each Meridian site is its own NexusID Service Provider with its own API key
+ * (seeded by `npm run seed:demo`). The browser only names a scenario; the key
+ * and the allowed predicates come from the table below. The page events from
+ * the extension (`nexusid:result`) are only a hint: a request is accepted only
+ * when this server reads VERIFIED from API-031 with the right key (FR-045).
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connect } from "vite";
 
-/** Shop A's identity as a Service Provider (seeded by `npm run seed:demo`). */
-const SHOP = {
-  platform: "Shop A",
-  predicate: "AGE_OVER_18",
-} as const;
+interface Scenario {
+  /** Shown on the phone and in the extension; must match the seeded provider. */
+  platform: string;
+  /** Predicates this site may request (the backend enforces its own list too). */
+  predicates: readonly string[];
+  /** Server-side only. Defaults are the keys created by `npm run seed:demo`. */
+  apiKey: string;
+  /** Prefix of the reference number returned on success. */
+  refPrefix: string;
+}
+
+const env = process.env;
+
+const SCENARIOS: Record<string, Scenario> = {
+  marketplace: {
+    platform: "Meridian Marketplace",
+    predicates: ["AGE_OVER_18", "AGE_OVER_21"],
+    apiKey: env.SHOP_A_API_KEY ?? "nxk_shop_a_demo_key_2026",
+    refPrefix: "MM",
+  },
+  academy: {
+    platform: "Meridian Academy",
+    predicates: ["DEGREE_BACHELOR_OR_HIGHER"],
+    apiKey: env.MERIDIAN_ACADEMY_API_KEY ?? "nxk_meridian_academy_demo_2026",
+    refPrefix: "AC",
+  },
+  scholars: {
+    platform: "Meridian Scholars",
+    predicates: ["CGPA_AT_LEAST_2_0", "CGPA_AT_LEAST_3_0", "CGPA_AT_LEAST_3_5"],
+    apiKey: env.MERIDIAN_SCHOLARS_API_KEY ?? "nxk_meridian_scholars_demo_2026",
+    refPrefix: "SC",
+  },
+  campus: {
+    platform: "Meridian Campus",
+    predicates: ["ENROLLED_CURRENT"],
+    apiKey: env.MERIDIAN_CAMPUS_API_KEY ?? "nxk_meridian_campus_demo_2026",
+    refPrefix: "CP",
+  },
+  credit: {
+    platform: "Meridian Credit",
+    predicates: ["EMPLOYMENT_ACTIVE"],
+    apiKey: env.MERIDIAN_CREDIT_API_KEY ?? "nxk_meridian_credit_demo_2026",
+    refPrefix: "CR",
+  },
+  citizen: {
+    platform: "Meridian Citizen",
+    predicates: ["NATIONALITY_PAKISTANI"],
+    apiKey: env.MERIDIAN_CITIZEN_API_KEY ?? "nxk_meridian_citizen_demo_2026",
+    refPrefix: "CZ",
+  },
+};
 
 const NEXUSID_API_URL = (
-  process.env.NEXUSID_API_URL ?? "http://localhost:4000/api/v1"
+  env.NEXUSID_API_URL ?? "http://localhost:4000/api/v1"
 ).replace(/\/+$/, "");
-
-/** Server-side only. Defaults to the key created by `npm run seed:demo`. */
-const SHOP_A_API_KEY = process.env.SHOP_A_API_KEY ?? "nxk_shop_a_demo_key_2026";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Sessions already used for an order: one verification buys one order. */
+/** Sessions already used: one verification completes one action. */
 const usedSessions = new Set<string>();
 
 interface BackendEnvelope<T> {
@@ -67,14 +113,24 @@ class UpstreamError extends Error {
   }
 }
 
-async function nexusid<T>(path: string, init: RequestInit = {}): Promise<T> {
+function scenarioOf(id: unknown): Scenario {
+  const s = typeof id === "string" ? SCENARIOS[id] : undefined;
+  if (!s) throw new UpstreamError("Unknown scenario", 422);
+  return s;
+}
+
+async function nexusid<T>(
+  scenario: Scenario,
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${NEXUSID_API_URL}${path}`, {
       ...init,
       headers: {
         "content-type": "application/json",
-        "x-api-key": SHOP_A_API_KEY,
+        "x-api-key": scenario.apiKey,
         ...(init.headers ?? {}),
       },
       signal: AbortSignal.timeout(8000),
@@ -112,7 +168,7 @@ function sendError(res: ServerResponse, err: unknown): void {
     send(res, err.status, { error: err.message });
   } else {
     console.error("[shop-api]", err);
-    send(res, 500, { error: "Shop A server error" });
+    send(res, 500, { error: "Meridian server error" });
   }
 }
 
@@ -137,16 +193,26 @@ async function readJson(
   }
 }
 
-async function createSession(res: ServerResponse): Promise<void> {
-  const s = await nexusid<SessionData>("/verification/sessions", {
+async function createSession(
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const body = await readJson(req);
+  const scenario = scenarioOf(body.scenario);
+  const predicate = typeof body.predicate === "string" ? body.predicate : "";
+  if (!scenario.predicates.includes(predicate)) {
+    throw new UpstreamError("This site cannot request that condition", 422);
+  }
+
+  const s = await nexusid<SessionData>(scenario, "/verification/sessions", {
     method: "POST",
-    body: JSON.stringify({ predicate: SHOP.predicate }),
+    body: JSON.stringify({ predicate }),
   });
   // Only what the page needs for the FR-032 snippet. No API key.
   send(res, 201, {
     sessionId: s.sessionId,
     nonce: s.nonce,
-    platform: SHOP.platform,
+    platform: scenario.platform,
     condition: s.predicate,
     conditionLabel: s.predicateLabel,
     expiresAt: s.expiresAt,
@@ -155,9 +221,11 @@ async function createSession(res: ServerResponse): Promise<void> {
 
 async function readOutcome(
   res: ServerResponse,
+  scenario: Scenario,
   sessionId: string,
 ): Promise<void> {
   const o = await nexusid<OutcomeData>(
+    scenario,
     `/verification/sessions/${sessionId}/outcome`,
   );
   send(res, 200, {
@@ -168,11 +236,12 @@ async function readOutcome(
   });
 }
 
-async function placeOrder(
+async function complete(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
   const body = await readJson(req);
+  const scenario = scenarioOf(body.scenario);
   const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
   if (!UUID_RE.test(sessionId)) {
     send(res, 422, { error: "Missing or invalid sessionId" });
@@ -181,28 +250,35 @@ async function placeOrder(
   if (usedSessions.has(sessionId)) {
     send(res, 409, {
       error:
-        "This verification was already used for an order. Verify again to place another.",
+        "This verification was already used. Verify again to continue once more.",
     });
     return;
   }
 
-  // The trust anchor: Shop A's server asks NexusID itself (FR-045).
+  // The trust anchor: Meridian's server asks NexusID itself (FR-045).
   const o = await nexusid<OutcomeData>(
+    scenario,
     `/verification/sessions/${sessionId}/outcome`,
   );
   if (o.outcome !== "VERIFIED") {
-    send(res, 403, { error: `Age not verified (session is ${o.outcome}).` });
+    send(res, 403, {
+      error: `Not verified (session is ${o.outcome}).`,
+    });
+    return;
+  }
+  if (!scenario.predicates.includes(o.predicate)) {
+    send(res, 403, { error: "This verification does not match the request." });
     return;
   }
 
   usedSessions.add(sessionId);
-  const orderNumber = `SA-${Date.now().toString(36).toUpperCase().slice(-6)}`;
-  send(res, 201, { orderNumber });
+  const reference = `${scenario.refPrefix}-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  send(res, 201, { reference });
 }
 
 /** Connect middleware mounted by vite.config.ts for `vite` and `vite preview`. */
 export const shopApi: Connect.NextHandleFunction = (req, res, next) => {
-  const url = new URL(req.url ?? "/", "http://shop.local");
+  const url = new URL(req.url ?? "/", "http://meridian.local");
   if (!url.pathname.startsWith("/shop-api/")) {
     next();
     return;
@@ -214,16 +290,18 @@ export const shopApi: Connect.NextHandleFunction = (req, res, next) => {
 
   let handler: Promise<void> | null = null;
   if (req.method === "POST" && url.pathname === "/shop-api/session") {
-    handler = createSession(res);
+    handler = createSession(req, res);
   } else if (req.method === "GET" && outcomeMatch) {
     const id = decodeURIComponent(outcomeMatch[1] ?? "");
     if (!UUID_RE.test(id)) {
       send(res, 422, { error: "Invalid session ID" });
       return;
     }
-    handler = readOutcome(res, id);
-  } else if (req.method === "POST" && url.pathname === "/shop-api/order") {
-    handler = placeOrder(req, res);
+    handler = Promise.resolve().then(() =>
+      readOutcome(res, scenarioOf(url.searchParams.get("scenario")), id),
+    );
+  } else if (req.method === "POST" && url.pathname === "/shop-api/complete") {
+    handler = complete(req, res);
   }
 
   if (!handler) {

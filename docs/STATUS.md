@@ -1,3 +1,80 @@
+# ▶ Mobile tooling + docs (2026-12-21) — uncommitted
+
+- `dev-mobile.sh` (emulator + unlock + Metro + app, `--install`, `--with-stack`, `--check`); `dev-stop.sh` now also stops the
+  emulator reliably (clean kill → SIGTERM/SIGKILL, `adb reverse`, the capped systemd scope). Docs: `docs/MOBILE_DEV.md`.
+- `apps/mobile/scripts/emulator.sh` hardened: KVM/RAM/single-instance checks, cold boot forced + stale Quick Boot RAM image
+  removed, GPU verified (NVIDIA offload only if OpenGL really reports NVIDIA, else Intel with a warning), runs in a low-priority
+  cgroup. `apps/mobile/scripts/create-avd.sh` + `docs/EMULATOR.md` for teammates. Cause of the 2026-12-20 freeze: hard reset
+  with the emulator running; host also has an NVIDIA 580-userspace vs 470-kernel mismatch (`libnvidia-compute-580`), NVML only.
+- `RequestScreen.tsx` shows "Wallet unavailable" (real error + retry) when the encrypted wallet can't be opened, instead of
+  "No credential can confirm this".
+- **Open:** the wallet showed "no credential" for the Meridian requests (all 4 credentials exist server-side, active, unexpired;
+  not yet confirmed that they are in the phone's local wallet). Debug app needs Metro running (`dev-mobile.sh` starts it).
+- Docs updated for Meridian: `docs/SETUP.md` (new "Meridian demo sites" section), `docs/DEMO_BUILD.md`, `CLAUDE.md`.
+
+# ▶ Meridian demo sites (2026-12-21) — uncommitted
+
+`apps/demo-shop` (:3001) is now **Meridian**, a multi-page scenario site replacing the single "Shop A / Nightfall Chronicles"
+checkout. Hub `/` lists six scenarios; each is its own page and its own NexusID Service Provider (the phone shows
+"Meridian Academy wants to confirm …"):
+
+| Page | Provider | Predicates |
+| --- | --- | --- |
+| `/marketplace.html` | Meridian Marketplace (the old Shop A record, same domain + key) | `AGE_OVER_18`, `AGE_OVER_21` |
+| `/academy.html` | Meridian Academy | `DEGREE_BACHELOR_OR_HIGHER` |
+| `/scholars.html` | Meridian Scholars | `CGPA_AT_LEAST_2_0` / `3_0` / `3_5` (tier picker) |
+| `/campus.html` | Meridian Campus | `ENROLLED_CURRENT` |
+| `/credit.html` | Meridian Credit | `EMPLOYMENT_ACTIVE` |
+| `/citizen.html` | Meridian Citizen | `NATIONALITY_PAKISTANI` |
+
+- Shared engine `src/scenario.ts` (session → FR-032 snippet → poll → server-side re-check); each page is a small config in
+  `src/pages/*.ts`. `server/shop-api.ts` holds a server-only scenario table (API key + allowed predicates); the browser sends
+  only a scenario id and predicate. `POST /shop-api/complete` replaced `/shop-api/order` and re-reads API-031 (FR-045).
+- `seed-demo.ts` now seeds all six providers (keys `nxk_meridian_<site>_demo_2026`; Marketplace keeps `nxk_shop_a_demo_key_2026`).
+  **Re-run `npm run seed:demo`** on any existing DB. `demo:reset` clears sessions of all Meridian providers.
+- Verified: `tsc` clean (demo-shop, backend), `vite build` of all 7 pages, API-030 session created for every scenario,
+  wrong predicate for a site rejected (422). **Not yet verified:** the phone approve flow per scenario (needs the wallet to hold
+  HEC / AU / LinkedIn credentials) and a visual pass in a browser.
+
+# ▶ Demo Console (2026-12-20) — uncommitted
+
+New dev-only page **http://localhost:3002** (`apps/demo-console`, plain Node, no new dependencies), started by `dev-start.sh`,
+stopped by `dev-stop.sh`. Shows the NADRA OTP, the extension pairing link, the QR sign-in link, live sessions/results/nonces/
+audit log/pairings/users/credentials/fraud flags from Postgres, stack health, issuer JWKS vs registry, log tails, an SD-JWT
+decoder and `demo:reset`. Details: `docs/SETUP.md` §"Demo Console".
+
+- Backend: `lib/demo-log.ts` prints `[DEMO] QR` (on QR create) and `[DEMO] PROOF` (on submit-proof) when `DEMO_CONSOLE_LOG=1`
+  and not production. Nothing extra is stored (BR-015). NADRA's sandbox OTP line now carries its expiry.
+- Found while testing: the issuer registry held **PLACEHOLDER** keys (seeded while issuers were down), so every proof would
+  have failed. Re-ran `npm run seed:demo` with issuers up; Stack tab now shows all 4 issuers MATCH.
+- Verified: backend tests 111/111, `tsc` clean, headless Chromium run (real NADRA credential → OTP read from the console →
+  decoder shows 1 disclosed / 2 hidden, `sd_hash` match; test request mounts and polls; no page errors). Guards: wrong Host 421,
+  POST without `x-demo-console` 403, cross-origin 403, log path traversal 404.
+- Also verified: 10 real proofs from the backend test suite decode with digest MATCH + `sd_hash` MATCH; the unpacked
+  extension (headless Chromium) picks up the console's test request (`nexusidProcessed`, shows its "not paired" UI).
+- Not verified: a full approve on a paired phone ending with the proof under Tools (needs a paired device).
+
+### Demo Console v2 (same day) — pairing / request diagnostics + Phone tab
+- **Why requests from the console never reached the dashboard:** no browser was paired (0 active pairings) and the
+  extension in the user's Chrome never asked for a pairing code (no `POST /qr-challenges` from it), so it is not loaded in
+  that profile. 3 test requests also failed 403: Shop A only allows `AGE_OVER_18`. The console showed the old expired
+  pairing link as if usable (now fixed).
+- Console now: "Extension active / not found" chip (probes the content script on the page), paired / not-paired state,
+  live vs expired vs used codes with what to do, predicate list limited to Shop A's configured ones, and a 4-step
+  diagnosis under each test request (created → extension picked up → relayed to paired account → decision).
+- **Phone tab** (`apps/demo-console/mobile.mjs`): see SETUP. Lessons: status polling must not run `dumpsys window`
+  (it made the 2-core emulator's system_server ANR); the emulator battery reports unplugged, so the console sets
+  `dumpsys battery set ac 1` to keep the screen awake; the post-restart PIN pad needs MENU + a wait before the PIN;
+  the screen mirror is opt-in because `screencap` takes seconds on this AVD.
+- `apps/mobile/node_modules` installed in this worktree (`npm ci`, Node 22) so Metro can run here.
+- **Stray pairing to clean up:** the `admin@nexusid.com` pairing made at 2026-12-19 19:39 UTC ("Chrome on Linux") is a
+  throwaway headless test browser from this session whose code was redeemed in the signed-in tab. Revoke it on
+  `/dashboard/devices` and pair the real extension.
+- Emulator was left running but sluggish (graphics composer ~70–100 % CPU inside the guest, launcher ANR); if it stays
+  that way, restart it (`bash dev-stop.sh` stops it) or try `GPU=intel bash apps/mobile/scripts/emulator.sh`.
+- Test runs left ~4 extra Shop A sessions (now EXPIRED) and pending pairing / sign-in rows in the dev DB: run Reset
+  (Tools tab) or `npm run demo:reset` before the demo.
+
 # ▶ UI polish pass (2026-11-26) — committed
 
 Web + mobile visual pass for the first evaluation. Design rules recorded in `docs/DESIGN.md` §12.
@@ -107,7 +184,7 @@ extension, mobile and sd-jwt. Nothing below was run on a phone.
 
 1. Build and run the APK (steps 3–4, 7–8, 12). Without it the phone half of the demo is the web stand-in.
 2. Walk the 12 steps after `npm run demo:reset`, including Expired live.
-3. Start the NADRA/HEC/AU issuers by hand (`dev-start.sh` does not).
+3. ~~Start the NADRA/HEC/AU issuers by hand~~ `dev-start.sh` starts them now (and the Demo Console on :3002).
 4. Prepare viva answers for the missing FRs above (recovery, issuer revocation, invalidation): out of demo scope, with the design ready.
 5. Fill `docs/SRS.md` or remove the pointer to it, and fix the CLAUDE.md DB name (`nexusid_db`).
 6. Optional clean-up: delete or move the dead files above.
@@ -115,12 +192,9 @@ extension, mobile and sd-jwt. Nothing below was run on a phone.
 ## How to run and test (from scratch)
 
 1. `docker start nexusid-postgres` (if stopped), then `bash dev-start.sh` → backend :4000, web :3000, Shop A :3001.
-2. **Issuers are NOT started by `dev-start.sh`.** Start each in its own terminal so you can see its output:
-   `npm run dev --workspace=services/issuers/nadra` (:4001), likewise `hec` (:4002), `air-university` (:4003).
-   The NADRA **sandbox OTP** is printed in that terminal: `[SANDBOX] OTP for session …: 123456`.
-   (Tonight NADRA was running in the background from an earlier Claude session, logging to
-   `/tmp/claude-1000/-home-safi-Documents-nexusid/908130ef-3673-4745-b434-79feb95e245d/scratchpad/issuer-nadra.log`.
-   That path is temporary; after a reboot use your own terminal.)
+2. `dev-start.sh` now also starts the issuers (:4001–4004), ML (:5001) and the **Demo Console (:3002)**. Start them through
+   it, not by hand: the console reads `.dev-logs/*.log`, and the backend only prints QR links / proofs for it when started with
+   `DEMO_CONSOLE_LOG=1` (dev-start does this). If a service was already running, dev-start skips it: `bash dev-stop.sh` first.
 3. Extension: `npm run build -w apps/extension` → `chrome://extensions` → Developer mode → **Load unpacked**
    → pick `apps/extension` (the folder, not `dist/`). After code changes: rebuild, click the card's reload arrow, reload
    the Shop A tab (content scripts only attach to pages loaded after the extension).
@@ -128,10 +202,9 @@ extension, mobile and sd-jwt. Nothing below was run on a phone.
    Your account: **`admin@nexusid.com`** (it holds the NADRA credential, the live pairing and tonight's history).
    Shop A provider login: `shop-a@nexusid.demo` / `ShopA-Demo-2026` (API key `nxk_shop_a_demo_key_2026`).
 5. Add credential: Dashboard → Credentials → Add → NADRA, any CNIC (dashes auto-insert), any `03…` number, OTP from
-   the NADRA terminal. Sandbox always returns DOB 2000-01-15 → over 18.
-6. Pair (until the phone app scans): open the popup → right-click → Inspect → Console:
-   `chrome.storage.local.get('nexusid_pairing').then(r => console.log(r.nexusid_pairing.qrPayload))`
-   → open the printed `localhost:3000/pair#…` link in the signed-in tab within 120 s → popup "Paired ✓" → Ready.
+   the Demo Console (`localhost:3002`, Demo values tab). Sandbox always returns DOB 2000-01-15 → over 18.
+6. Pair (until the phone app scans): open the popup → Pair device → the Demo Console shows the pairing link →
+   Copy / Open in the signed-in tab within 120 s → popup "Paired ✓" → Ready. (No DevTools needed.)
 7. Verify: new tab `localhost:3001` → start verification → notification + popup "Waiting for your phone…"
    → `localhost:3000/dashboard/requests` → Approve (or Decline) → popup + shop update within ~2 s.
 

@@ -13,6 +13,7 @@ import {
   VerificationError,
 } from "../services/verification.service.js";
 import { success, failure } from "../lib/response.js";
+import { demoLog } from "../lib/demo-log.js";
 import type { Proof } from "@nexusid/types";
 
 const router = Router();
@@ -27,7 +28,10 @@ const router = Router();
 // the provider's configuration are checked in the service.
 const CreateSessionSchema = z.object({
   predicate: z
-    .string({ error: "predicate is required (a predicate catalog code such as AGE_OVER_18)" })
+    .string({
+      error:
+        "predicate is required (a predicate catalog code such as AGE_OVER_18)",
+    })
     .min(1, "predicate is required")
     .max(64),
   callbackUrl: z.string().url("callbackUrl must be a valid URL").optional(),
@@ -79,9 +83,12 @@ const HistoryQuerySchema = z.object({
 
 function handleServiceError(err: unknown, res: Response): void {
   if (err instanceof VerificationError) {
-    res
-      .status(err.statusCode)
-      .json(failure(err.message, err.statusCode, { code: err.code, ...err.details }));
+    res.status(err.statusCode).json(
+      failure(err.message, err.statusCode, {
+        code: err.code,
+        ...err.details,
+      }),
+    );
     return;
   }
   // Re-throw unknown errors to the global error middleware
@@ -103,7 +110,9 @@ router.post(
       if (!parsed.success) {
         res
           .status(422)
-          .json(failure(parsed.error.issues[0]?.message ?? "Validation failed"));
+          .json(
+            failure(parsed.error.issues[0]?.message ?? "Validation failed"),
+          );
         return;
       }
 
@@ -169,7 +178,9 @@ router.post(
       if (!parsed.success) {
         res
           .status(422)
-          .json(failure(parsed.error.issues[0]?.message ?? "Validation failed"));
+          .json(
+            failure(parsed.error.issues[0]?.message ?? "Validation failed"),
+          );
         return;
       }
 
@@ -252,6 +263,16 @@ router.post(
         return;
       }
 
+      // Dev-only: lets the Demo Console's SD-JWT decoder show the presentation.
+      // It discloses one predicate boolean; the nonce makes it single-use.
+      demoLog("PROOF", {
+        requestId: parsed.data.verification_requestId,
+        sdJwt: parsed.data.proof.presentation.sd_jwt,
+        disclosures: parsed.data.proof.presentation.disclosures,
+        keyBinding: parsed.data.proof.key_binding,
+        verifierId: parsed.data.proof.verifier_id,
+      });
+
       const result = await verificationService.submitProof({
         verification_requestId: parsed.data.verification_requestId,
         proof: parsed.data.proof as Proof,
@@ -275,10 +296,12 @@ router.post(
 // carries the requested predicate.
 // ---------------------------------------------------------------------------
 
-function answerRoute(
-  action: (id: string, userId: string) => Promise<unknown>,
-) {
-  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+function answerRoute(action: (id: string, userId: string) => Promise<unknown>) {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
     try {
       const id = req.params.id;
       if (!UuidSchema.safeParse(id).success) {
@@ -389,7 +412,9 @@ router.get(
 router.delete(
   "/history/:id",
   verifyJWT,
-  answerRoute((id, userId) => verificationService.deleteHistoryEntry(userId, id)),
+  answerRoute((id, userId) =>
+    verificationService.deleteHistoryEntry(userId, id),
+  ),
 );
 
 router.delete(
@@ -402,7 +427,9 @@ router.delete(
         res.status(401).json(failure("User identity missing from token"));
         return;
       }
-      res.status(200).json(success(await verificationService.clearHistory(user_id)));
+      res
+        .status(200)
+        .json(success(await verificationService.clearHistory(user_id)));
     } catch (err) {
       next(err);
     }

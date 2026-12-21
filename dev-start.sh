@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # NexusID — start the whole dev stack.
 #
-#   bash dev-start.sh            # Postgres, backend, web, Shop A, 4 issuers, ML service
+#   bash dev-start.sh            # Postgres, backend, web, Shop A, Demo Console, 4 issuers, ML service
 #   bash dev-start.sh --mobile   # + Android emulator (NexusID_Lite) + Metro bundler
 #   bash dev-stop.sh             # stop everything again (see that file)
 #
@@ -80,9 +80,11 @@ if [ "$MOBILE" = 1 ]; then
 fi
 
 echo "=== 4. Services ==="
-start backend  4000 "npm run dev -w services/backend"
+# DEMO_CONSOLE_LOG=1: the backend logs QR links and proofs for the Demo Console (dev only).
+start backend  4000 "DEMO_CONSOLE_LOG=1 npm run dev -w services/backend"
 start web      3000 "npm run dev -w apps/web"
-start shop-a   3001 "npm run dev -w apps/demo-shop"
+start meridian 3001 "npm run dev -w apps/demo-shop"
+start console  3002 "node apps/demo-console/server.mjs"
 # Issuers read their own port env var; set it explicitly so a shared .env can't move them onto :4000.
 start nadra    4001 "NADRA_PORT=4001 npm run dev -w services/issuers/nadra"
 start hec      4002 "PORT=4002 npm run dev -w services/issuers/hec"
@@ -105,7 +107,8 @@ wait_port hec 4002 30
 wait_port au 4003 30
 wait_port linkedin 4004 30
 [ -x services/ml/.venv/bin/python ] && wait_port ml 5001 30
-wait_port shop-a 3001 30
+wait_port meridian 3001 30
+wait_port console 3002 15
 wait_port web 3000 60
 [ "$MOBILE" = 1 ] && wait_port metro 8081 60
 curl -fs http://localhost:4000/health >/dev/null && green "  ✓ backend /health OK" || yellow "  • backend /health not answering yet"
@@ -113,12 +116,13 @@ curl -fs http://localhost:4000/health >/dev/null && green "  ✓ backend /health
 echo ""
 echo "================================================"
 echo "  Web portal   http://localhost:3000"
-echo "  Shop A       http://localhost:3001"
+echo "  Meridian     http://localhost:3001  (demo scenario sites)"
+echo "  Demo Console http://localhost:3002   ← OTPs, pairing links, live sessions, logs"
 echo "  Backend      http://localhost:4000/health"
 echo "  Issuers      :4001 NADRA  :4002 HEC  :4003 AU  :4004 LinkedIn"
 echo "  ML service   http://localhost:5001"
 [ "$MOBILE" = 1 ] && echo "  Metro        :8081 — open NexusID on the emulator (fingerprint: adb emu finger touch 1)"
 echo ""
-echo "  NADRA OTP    tail -f .dev-logs/nadra.log"
+echo "  NADRA OTP    Demo Console (or tail -f .dev-logs/nadra.log)"
 echo "  Stop all     bash dev-stop.sh"
 echo "================================================"

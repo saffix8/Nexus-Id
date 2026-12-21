@@ -25,14 +25,62 @@ const prisma = new PrismaClient();
 export { prisma as seedPrisma };
 
 export const SHOP_A = {
-  displayName: "Shop A",
+  displayName: "Meridian Marketplace",
   domain: "shop-a.nexusid.demo",
   email: "shop-a@nexusid.demo",
   password: "ShopA-Demo-2026",
   /** Known demo key, used server-side by the Shop A demo site. */
   apiKey: "nxk_shop_a_demo_key_2026",
-  requiredPredicates: ["AGE_OVER_18"],
+  requiredPredicates: ["AGE_OVER_18", "AGE_OVER_21"],
 } as const;
+
+/**
+ * The other Meridian demo sites (apps/demo-shop). One Service Provider each, so
+ * the phone shows which site is asking ("Meridian Academy wants to confirm …").
+ * The Marketplace is SHOP_A above (domain and key unchanged for the tests and
+ * the demo console).
+ */
+export const MERIDIAN_PROVIDERS = [
+  {
+    displayName: "Meridian Academy",
+    domain: "academy.meridian.nexusid.demo",
+    email: "academy@nexusid.demo",
+    apiKey: "nxk_meridian_academy_demo_2026",
+    requiredPredicates: ["DEGREE_BACHELOR_OR_HIGHER"],
+  },
+  {
+    displayName: "Meridian Scholars",
+    domain: "scholars.meridian.nexusid.demo",
+    email: "scholars@nexusid.demo",
+    apiKey: "nxk_meridian_scholars_demo_2026",
+    requiredPredicates: [
+      "CGPA_AT_LEAST_2_0",
+      "CGPA_AT_LEAST_3_0",
+      "CGPA_AT_LEAST_3_5",
+    ],
+  },
+  {
+    displayName: "Meridian Campus",
+    domain: "campus.meridian.nexusid.demo",
+    email: "campus@nexusid.demo",
+    apiKey: "nxk_meridian_campus_demo_2026",
+    requiredPredicates: ["ENROLLED_CURRENT"],
+  },
+  {
+    displayName: "Meridian Credit",
+    domain: "credit.meridian.nexusid.demo",
+    email: "credit@nexusid.demo",
+    apiKey: "nxk_meridian_credit_demo_2026",
+    requiredPredicates: ["EMPLOYMENT_ACTIVE"],
+  },
+  {
+    displayName: "Meridian Citizen",
+    domain: "citizen.meridian.nexusid.demo",
+    email: "citizen@nexusid.demo",
+    apiKey: "nxk_meridian_citizen_demo_2026",
+    requiredPredicates: ["NATIONALITY_PAKISTANI"],
+  },
+] as const;
 
 const ISSUERS = [
   { issuerId: "nadra.gov.pk", name: "NADRA Pakistan", port: 4001 },
@@ -101,40 +149,77 @@ export async function seedIssuers(): Promise<void> {
   }
 }
 
-export async function seedShopA(): Promise<{ id: string }> {
+interface ProviderDef {
+  displayName: string;
+  domain: string;
+  email: string;
+  apiKey: string;
+  requiredPredicates: readonly string[];
+}
+
+const DEMO_PORTAL_PASSWORD = SHOP_A.password;
+
+async function seedProvider(def: ProviderDef): Promise<{ id: string }> {
   const apiKeyHash = createHash("sha256")
-    .update(SHOP_A.apiKey, "utf8")
+    .update(def.apiKey, "utf8")
     .digest("hex");
-  const passwordHash = await bcrypt.hash(SHOP_A.password, 12);
+  const passwordHash = await bcrypt.hash(DEMO_PORTAL_PASSWORD, 12);
   const data = {
-    displayName: SHOP_A.displayName,
-    email: SHOP_A.email,
+    displayName: def.displayName,
+    email: def.email,
     passwordHash,
     apiKey: apiKeyHash,
-    apiKeyPrefix: SHOP_A.apiKey.slice(0, 8),
+    apiKeyPrefix: def.apiKey.slice(0, 8),
     apiKeyRotatedAt: new Date(),
     trusted: true,
-    requiredPredicates: [...SHOP_A.requiredPredicates],
+    requiredPredicates: [...def.requiredPredicates],
   };
 
-  const shop = await prisma.verifier.upsert({
-    where: { domain: SHOP_A.domain },
-    create: { domain: SHOP_A.domain, ...data },
+  const provider = await prisma.verifier.upsert({
+    where: { domain: def.domain },
+    create: { domain: def.domain, ...data },
     update: data,
   });
 
+  console.log(`  ✓ ${provider.displayName.padEnd(22)} ${def.apiKey}`);
+  console.log(`      ${provider.requiredPredicates.join(", ")}`);
+  return { id: provider.id };
+}
+
+/** Meridian Marketplace (the original "Shop A" record). */
+export async function seedShopA(): Promise<{ id: string }> {
   console.log("\nService Provider:");
-  console.log(`  ✓ ${shop.displayName} (${shop.id})`);
-  console.log(`    API key      : ${SHOP_A.apiKey}`);
+  const shop = await seedProvider(SHOP_A);
   console.log(`    Portal login : ${SHOP_A.email} / ${SHOP_A.password}`);
-  console.log(`    Predicates   : ${shop.requiredPredicates.join(", ")}`);
-  return { id: shop.id };
+  return shop;
+}
+
+/** The Marketplace plus every other Meridian demo site. */
+export async function seedMeridian(): Promise<{ id: string }> {
+  const shop = await seedShopA();
+  console.log("\nMeridian demo sites:");
+  for (const def of MERIDIAN_PROVIDERS) await seedProvider(def);
+  console.log(`    Portal logins: <site>@nexusid.demo / ${SHOP_A.password}`);
+  return shop;
+}
+
+/** Verifier ids of every Meridian demo site (used by demo reset). */
+export async function meridianVerifierIds(): Promise<string[]> {
+  const rows = await prisma.verifier.findMany({
+    where: {
+      domain: {
+        in: [SHOP_A.domain, ...MERIDIAN_PROVIDERS.map((p) => p.domain)],
+      },
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
 }
 
 async function main(): Promise<void> {
   console.log("\nNexusID demo seed\n");
   await seedIssuers();
-  await seedShopA();
+  await seedMeridian();
   console.log("\nDone.\n");
 }
 

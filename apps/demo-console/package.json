@@ -1,0 +1,12 @@
+{
+  "name": "@nexusid/demo-console",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dev-only Demo Console (:3002): OTPs, pairing links, live sessions, DB tables, stack health, logs, SD-JWT decoder",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check public/app.js"
+  }
+}

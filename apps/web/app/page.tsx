@@ -271,7 +271,7 @@ export default function LandingPage() {
                 </div>
                 <div className="mt-6 rounded-lg border border-border-subtle bg-inset p-4">
                   <p className="text-sm text-text-muted">
-                    Shop A wants to confirm
+                    Meridian Marketplace wants to confirm
                   </p>
                   <div className="mt-2 flex items-center justify-between">
                     <div>

@@ -14,12 +14,12 @@ Build for this one path first. Leave everything else for later.
 | # | Screen | What happens | FRs |
 |---|--------|--------------|-----|
 | 1 | Landing page (web) | One sentence pitch: "Prove what matters. Hide what doesn't." | — |
-| 2 | Service Provider portal | "Shop A" registers, gets an API key (shown once), ticks `AGE_OVER_18` | FR-039, FR-040, FR-041 |
+| 2 | Service Provider portal | "Meridian Marketplace" (the seeded Shop A record) registers, gets an API key (shown once), ticks `AGE_OVER_18` / `AGE_OVER_21` | FR-039, FR-040, FR-041 |
 | 3 | Phone: wallet | Already registered user opens the wallet and sees credential cards (NADRA + Air University) | FR-001, FR-002, FR-010, FR-015 |
 | 4 | Phone: add credential | Adds a credential live from one issuer (NADRA: CNIC → OTP → card appears) | FR-006, FR-007 |
 | 5 | Extension: pairing | Popup shows QR with a 120 s countdown. Phone scans it and both show "Paired" | FR-003, FR-031 |
-| 6 | Demo shop site | "Shop A" checkout page says "Verify you're over 18 with NexusID". Extension picks it up | FR-032, FR-033, FR-043 |
-| 7 | Phone: request | Push arrives: "Shop A wants to confirm: Age over 18". Shows countdown, Approve / Decline | FR-019, FR-020, FR-021 |
+| 6 | Demo shop site | Meridian Marketplace checkout (`localhost:3001/marketplace.html`) asks to verify age with NexusID. Extension picks it up. Five more scenario pages (degree, CGPA tiers, enrollment, employment, nationality) are listed at `localhost:3001` | FR-032, FR-033, FR-043 |
+| 7 | Phone: request | Push arrives: "Meridian Marketplace wants to confirm: Age over 18". Shows countdown, Approve / Decline | FR-019, FR-020, FR-021 |
 | 8 | Phone: proof | Fingerprint → "Generating proof → Submitting → Verified" | FR-022, FR-025–FR-027 |
 | 9 | Extension + shop | Popup shows **Verified**, and the shop page unlocks checkout | FR-034, FR-044, FR-045 |
 | 10 | SP dashboard | Log shows: time, session, `AGE_OVER_18`, VERIFIED. **No name, no DOB, no CNIC** | FR-042, BR-015 |
@@ -153,7 +153,7 @@ Screens per SRS v2: SCR-012 role selection, SCR-017 register/login (API-049/050/
 Empty, loading (skeleton) and error states on every screen. Check it in the browser and fix anything broken.
 ```
 
-### Phase 4 — Demo shop site ("Shop A")
+### Phase 4 — Demo shop site ("Shop A", now the multi-page "Meridian" site, see `docs/SETUP.md`)
 
 ```
 Create a small demo merchant site for the presentation. Either apps/demo-shop (plain Vite + TS, port 3001) or a route group
@@ -218,11 +218,13 @@ API-023/024/025), SCR-014 dashboard (paired browsers with Revoke via API-026/027
 
 ## 5. Demo day checklist
 
-- [ ] `npm run seed:demo` and `/demo-reset` run 30 min before
+- [ ] `npm run seed:demo` and `/demo-reset` run 30 min before (seed adds the 6 Meridian providers)
+- [ ] `bash dev-start.sh`, then `bash dev-mobile.sh` (emulator + Metro + app; see `docs/MOBILE_DEV.md`). Metro must be running or the app will not open
+- [ ] Each Meridian scenario you plan to show was approved once on the phone beforehand (wallet needs the matching NADRA / HEC / AU / LinkedIn credential)
 - [ ] Phone charged, on the **same Wi-Fi** as the laptop, backend URL set to the laptop's LAN IP (not localhost)
 - [ ] Do not rely on the university Wi-Fi: bring a phone hotspot with laptop + phone both on it
 - [ ] Chrome: extension loaded, already paired (re-pair live only if you want to show it)
-- [ ] Tabs open in order: landing → SP dashboard → Shop A → `chrome://extensions` hidden
+- [ ] Tabs open in order: landing → SP dashboard → Meridian (hub + a scenario page) → `chrome://extensions` hidden
 - [ ] Prisma Studio open in a background tab to show "no claim values stored" if asked (BR-015)
 - [ ] **Backup:** screen-record one full successful run (phone + screen) the night before
 - [ ] Have ready: architecture diagram, verification sequence diagram, the FR list with built / next-sprint marks

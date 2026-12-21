@@ -78,9 +78,10 @@ For deep detail on any requirement, refer to `docs/SRS.md` (full 200-page SRS).
 # Install all workspace packages
 npm install
 
-# Start all services (run from repo root): postgres, backend, web, Shop A, issuers 4001–4004, ML 5001
+# Start all services (run from repo root): postgres, backend, web, Meridian demo sites (:3001), issuers 4001–4004, ML 5001
 bash dev-start.sh            # logs in .dev-logs/<name>.log (NADRA OTP: tail -f .dev-logs/nadra.log)
 bash dev-start.sh --mobile   # + emulator + Metro
+bash dev-mobile.sh           # phone side only: emulator + Metro + app (docs/MOBILE_DEV.md; emulator: docs/EMULATOR.md)
 # Stop everything (only this repo's processes + NexusID ports; never `pkill -f "tsx watch"`)
 bash dev-stop.sh             # add --db to also stop the postgres container
 
@@ -195,5 +196,5 @@ docker compose -f infra/docker-compose.yml ps
 ## FYP Evaluation Target (65–70% demo)
 
 Follow `docs/DEMO_BUILD.md` §4 in order: Phase 0 audit → 1 backend loop → 2a shadcn → 2b shared components
-→ 3 SP portal → 4 Shop A → 5 extension → 6 mobile → 7 End User portal → 8 polish.
+→ 3 SP portal → 4 Meridian demo sites → 5 extension → 6 mobile → 7 End User portal → 8 polish.
 The demo story (12 steps) is in `docs/DEMO_BUILD.md` §1. Keep `docs/STATUS.md` updated after each phase.

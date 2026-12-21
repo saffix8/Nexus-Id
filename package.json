@@ -2,6 +2,7 @@
   "name": "nexusid",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Privacy-preserving digital identity verification using Selective Disclosure JWT",
   "workspaces": [
     "apps/web",
